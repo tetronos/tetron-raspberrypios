@@ -78,6 +78,26 @@ chmod 755 "$mnt/usr/sbin/policy-rc.d"
 cp "$mnt/etc/resolv.conf" "$work/resolv.conf.base"
 cp -L /etc/resolv.conf "$mnt/etc/resolv.conf"
 
+say "trixie-backports for kmscon's libtsm4 (as the x86 image)"
+cat > "$mnt/etc/apt/sources.list.d/debian-backports.sources" <<'EOF'
+Types: deb
+URIs: http://deb.debian.org/debian/
+Suites: trixie-backports
+Components: main contrib non-free non-free-firmware
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+EOF
+cat > "$mnt/etc/apt/preferences.d/tetronos-kmscon-backports.pref" <<'EOF'
+# kmscon 10 and libtsm4 4.8 are only in trixie-backports. Raise just those
+# two; every other backports package stays at the default 100.
+Package: kmscon libtsm4
+Pin: release n=trixie-backports
+Pin-Priority: 600
+
+Package: *
+Pin: release n=trixie-backports
+Pin-Priority: 100
+EOF
+
 say "tetronos apt repository"
 curl -fsSL -o "$mnt/usr/share/keyrings/tetronos-archive-keyring.gpg" https://tetronos.github.io/apt/tetronos-archive-keyring.gpg
 curl -fsSL -o "$mnt/etc/apt/sources.list.d/tetronos.sources" https://tetronos.github.io/apt/tetronos.sources
