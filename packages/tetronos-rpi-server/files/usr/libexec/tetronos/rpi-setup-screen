@@ -13,9 +13,17 @@ say() { printf '%s\n' "$*" >> "$log"; msgs="$msgs$*
 "; }
 msgs=
 
+# Each dialog that waits for input is noted in $trace as "N STEP TYPE" (no answers), for
+# support and for the QEMU test, which waits for a dialog before it types.
+trace=/run/tetronos-rpi-setup.trace
+step=start
+mark() { echo "$(($(wc -l < "$trace" 2>/dev/null || echo 0) + 1)) $step $1" >> "$trace"; }
 # w ARGS: whiptail, the answer on stdout; exit status 0 OK, 1 Cancel/No, 255 Esc.
-w() { whiptail --title "$T" "$@" 3>&1 1>&2 2>&3; }
-msg() { whiptail --title "$T" --msgbox "$1" "${2:-12}" 72; }
+w() {
+	mark "$(printf '%s\n' "$@" | grep -m1 -E '^--(menu|inputbox|passwordbox|yesno)$' | tr -d -)"
+	whiptail --title "$T" "$@" 3>&1 1>&2 2>&3
+}
+msg() { mark msgbox; whiptail --title "$T" --msgbox "$1" "${2:-12}" 72; }
 info() { TERM=linux whiptail --title "$T" --infobox "$1" 8 60; }
 # result: what the last set_* said, for a message box
 said() { printf %s "$msgs" | tail -n "${1:-1}"; msgs=; }
@@ -36,6 +44,7 @@ if [ "$u" != tetronos ] || ! chage -l "$u" 2>/dev/null | grep -q 'must be change
 	fi
 fi
 
+step=welcome
 w --yes-button "Set up" --no-button "Skip" --yesno \
 "Welcome to TetronOS on the Raspberry Pi.
 

@@ -136,28 +136,38 @@ if [ -n "${WIZARD:-}" ]; then
 			key "$k"
 		done
 	}
-	n=0
-	step() { n=$((n + 1)); sleep "${2:-4}"; mon "screendump $work/wiz-$n-$1.ppm"; }
+	# Wait for the setup screen's next dialog (its trace: "N STEP TYPE"), then a screenshot.
+	last=0 n=0
+	dlg() {
+		want="$1 $2"; i=0
+		while [ $i -lt 90 ]; do
+			l=$(s 'tail -1 /run/tetronos-rpi-setup.trace 2>/dev/null')
+			if [ -n "$l" ] && [ "${l#* }" = "$want" ] && [ "${l%% *}" -gt "$last" ]; then
+				last=${l%% *}; n=$((n + 1)); sleep 2
+				mon "screendump $work/wiz-$n-$1-$2.ppm"
+				return 0
+			fi
+			i=$((i + 1)); sleep 2
+		done
+		echo "FAIL  setup screen: no '$want' dialog (last: ${l:-none})"; fail=1; return 1
+	}
 	i=0
 	until s 'systemctl is-active -q tetronos-rpi-setup-screen' || [ $i -ge 30 ]; do i=$((i + 1)); sleep 5; done
 	check() { what=$1; shift; if r=$(s "sudo sh -c '$*'" 2>&1); then printf 'ok    %s\n' "$what"
 		else printf 'FAIL  %s: %s\n' "$what" "$(echo "$r" | tail -3 | tr '\n' ' ')"; fail=1; fi; }
 	check "setup screen on tty1, VTium waits" 'systemctl is-active tetronos-rpi-setup-screen && ! systemctl is-active -q vtium@tty1.service'
-	step welcome 8; key ret
-	step keyboard; key ret
-	step locale 6; key ret
-	step user; typ "$u"; key ret
-	step password; typ "$pw"; key ret
-	step password2; typ "$pw"; key ret
-	step hostname; key ret
-	step timezone; key ret
-	step network 6; key ret
-	step invite; [ -n "${INVITE:-}" ] && typ "$(head -1 "$INVITE")"; key ret
-	i=0
-	until s "getent passwd $u >/dev/null" || [ $i -ge 30 ]; do i=$((i + 1)); sleep 3; done
-	i=0
-	until s 'ip -4 -o addr show | grep -q tun' || [ -z "${INVITE:-}" ] || [ $i -ge 40 ]; do i=$((i + 1)); sleep 3; done
-	step done 8; key ret
+	dlg welcome yesno && key ret &&
+	dlg keyboard menu && key ret &&
+	dlg locale menu && key ret &&
+	dlg user inputbox && typ "$u" && key ret &&
+	dlg user passwordbox && typ "$pw" && key ret &&
+	dlg user passwordbox && typ "$pw" && key ret &&
+	dlg hostname inputbox && key ret &&
+	dlg timezone menu && key ret &&
+	dlg network menu && key ret &&
+	dlg invite inputbox && { [ -z "${INVITE:-}" ] || typ "$(head -1 "$INVITE")"; } && key ret &&
+	dlg apply msgbox && key ret
+	s 'cat /run/tetronos-rpi-setup.trace' | sed 's/^/trace: /'
 	i=0
 	until s 'test -e /var/lib/tetronos/setup.done' || [ $i -ge 20 ]; do i=$((i + 1)); sleep 3; done
 	sleep 10
