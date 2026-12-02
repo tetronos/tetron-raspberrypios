@@ -1,0 +1,165 @@
+#!/bin/sh
+# TetronOS Raspberry Pi setup screen, on tty1 until setup is done (tetronos-rpi-setup-screen
+# .service): keyboard, language, user and password, hostname, time zone, network, tetron invite.
+# Applies with the same code as the boot partition files (rpi-setup-lib.sh), joins the tetron
+# network, then marks setup done and starts the VTium login on tty1.
+# Keys: arrows, Tab, Enter; Esc goes back one step. The mouse is not needed.
+set -u
+. /usr/lib/tetronos/rpi-setup-lib.sh
+export TERM=${TERM:-linux} NEWT_COLORS='root=,black'
+T="TetronOS setup"
+log=/var/log/tetronos-rpi-setup.log
+say() { printf '%s\n' "$*" >> "$log"; msgs="$msgs$*
+"; }
+msgs=
+
+# w ARGS: whiptail, the answer on stdout; exit status 0 OK, 1 Cancel/No, 255 Esc.
+w() { whiptail --title "$T" "$@" 3>&1 1>&2 2>&3; }
+msg() { whiptail --title "$T" --msgbox "$1" "${2:-12}" 72; }
+info() { TERM=linux whiptail --title "$T" --infobox "$1" 8 60; }
+# result: what the last set_* said, for a message box
+said() { printf %s "$msgs" | tail -n "${1:-1}"; msgs=; }
+
+finish() {
+	: > "$setup_done"
+	clear
+	systemctl --no-block start vtium@tty1.service
+	exit 0
+}
+
+# Already set up over ssh or by hand (a user other than the default, or a password changed)?
+u=$(first_user)
+if [ "$u" != tetronos ] || ! chage -l "$u" 2>/dev/null | grep -q 'must be changed'; then
+	if w --yes-button "Log in" --no-button "Set up again" --yesno \
+		"This Raspberry Pi is already set up (user $u).\n\nLog in, or go through the setup again?" 11 64; then
+		finish
+	fi
+fi
+
+w --yes-button "Set up" --no-button "Skip" --yesno \
+"Welcome to TetronOS on the Raspberry Pi.
+
+This sets the keyboard, language, your user and password, the name, the time zone, the network, and joins your tetron network.
+
+Skip: keep user tetronos, password tetronos (a new password is required at the first login)." 16 70 || finish
+
+step=keyboard
+kb= loc= tz= user= pw= host= invite=
+while :; do
+	case $step in
+	keyboard)
+		cur=$(keyboard_now)
+		kb=$(w --default-item "$cur" --menu "Keyboard layout (now: $cur)" 22 60 14 \
+			us "English (US)" gb "English (UK)" de "German" fr "French" es "Spanish" \
+			it "Italian" se "Swedish" no "Norwegian" dk "Danish" fi "Finnish" \
+			pt "Portuguese" br "Portuguese (Brazil)" ch "Swiss" ca "Canadian" jp "Japanese" \
+			"us dvorak" "English (Dvorak)" other "Another layout...") || { step=keyboard; continue; }
+		if [ "$kb" = other ]; then
+			kb=$(w --inputbox "Layout and variant as xkb names it, such as: be, latam, us intl" 10 64) || continue
+		fi
+		# shellcheck disable=SC2086
+		if set_keyboard $kb; then
+			setupcon -k --force </dev/tty1 >/dev/null 2>&1
+			step=locale
+		else msg "$(said)" 8; fi ;;
+	locale)
+		cur=$(locale_now)
+		loc=$(w --default-item "$cur" --menu "Language and formats (now: $cur)" 22 60 14 \
+			en_US.UTF-8 "English (US)" en_GB.UTF-8 "English (UK)" de_DE.UTF-8 "German" \
+			fr_FR.UTF-8 "French" es_ES.UTF-8 "Spanish" it_IT.UTF-8 "Italian" \
+			sv_SE.UTF-8 "Swedish" nb_NO.UTF-8 "Norwegian" da_DK.UTF-8 "Danish" \
+			fi_FI.UTF-8 "Finnish" pt_PT.UTF-8 "Portuguese" pt_BR.UTF-8 "Portuguese (Brazil)" \
+			pl_PL.UTF-8 "Polish" ja_JP.UTF-8 "Japanese" other "Another...") || { step=keyboard; continue; }
+		if [ "$loc" = other ]; then
+			loc=$(w --inputbox "Locale, such as nl_NL.UTF-8" 10 64) || continue
+		fi
+		if [ "$loc" = "$cur" ]; then step=user; continue; fi
+		info "Setting the language $loc..."
+		if set_locale "$loc"; then step=user; else msg "$(said)" 8; fi ;;
+	user)
+		user=$(w --inputbox "Your user name (lowercase letter first, then a-z 0-9 _ -)" 10 64 "$user") || { step=locale; continue; }
+		if ! valid_user "$user"; then msg "'$user' is not a valid user name." 8; continue; fi
+		case $user in root | tetron | daemon | nobody) msg "'$user' is reserved." 8; continue ;; esac
+		pw=$(w --passwordbox "Password for $user" 10 64) || continue
+		[ -n "$pw" ] || { msg "The password can not be empty." 8; continue; }
+		pw2=$(w --passwordbox "Password for $user, again" 10 64) || continue
+		[ "$pw" = "$pw2" ] || { msg "The passwords do not match." 8; continue; }
+		step=hostname ;;
+	hostname)
+		host=$(w --inputbox "Name of this Raspberry Pi (how it shows on the network and in tetron)" 10 64 "${host:-$(hostname)}") || { step=user; continue; }
+		[ -n "$(clean_hostname "$host")" ] || { msg "Use letters, digits and hyphens." 8; continue; }
+		step=timezone ;;
+	timezone)
+		cur=$(cat /etc/timezone 2>/dev/null)
+		tz=$(w --default-item "$cur" --menu "Time zone (now: $cur)" 22 60 14 \
+			UTC "" America/New_York "" America/Chicago "" America/Denver "" \
+			America/Los_Angeles "" America/Sao_Paulo "" Europe/London "" Europe/Berlin "" \
+			Europe/Paris "" Europe/Helsinki "" Asia/Kolkata "" Asia/Tokyo "" \
+			Australia/Sydney "" other "Another...") || { step=hostname; continue; }
+		if [ "$tz" = other ]; then
+			tz=$(w --inputbox "Time zone, such as Europe/Madrid or America/Toronto" 10 64) || continue
+		fi
+		if set_timezone "$tz"; then step=network; else msg "$(said)" 8; fi ;;
+	network)
+		addr=$(ip -4 -br addr show scope global 2>/dev/null | awk '{ print $1, $3 }')
+		choice=$(w --menu "Network now:\n${addr:-not connected}" 16 64 3 \
+			continue "Use this network" wifi "Set up Wi-Fi") || { step=timezone; continue; }
+		[ "$choice" = wifi ] && step=wifi || step=invite ;;
+	wifi)
+		cc=$(awk -v z="$(cat /etc/timezone 2>/dev/null)" '$3 == z { print $1; exit }' /usr/share/zoneinfo/zone.tab)
+		cc=$(w --inputbox "Wi-Fi country, two letters (sets the allowed channels)" 10 64 "${cc:-US}") || { step=network; continue; }
+		set_wifi_country "$cc" || { msg "$(said)" 8; continue; }
+		info "Looking for Wi-Fi networks..."
+		sleep 2
+		list=$(nmcli -t -f SSID,SIGNAL device wifi list --rescan yes 2>/dev/null | grep -v '^:' | sort -t: -k2 -nr | awk -F: '!seen[$1]++ { print $1 ":" $2 }' | head -20)
+		set --
+		old_ifs=$IFS; IFS='
+'
+		for l in $list; do set -- "$@" "${l%:*}" "signal ${l##*:}%"; done
+		IFS=$old_ifs
+		ssid=$(w --menu "Wi-Fi network" 22 64 14 "$@" "(hidden)" "A network that is not listed") || { step=network; continue; }
+		hidden=
+		if [ "$ssid" = "(hidden)" ]; then
+			ssid=$(w --inputbox "Network name (SSID)" 10 64) || continue
+			hidden=hidden
+		fi
+		wpw=$(w --passwordbox "Password for $ssid (empty for an open network)" 10 64) || continue
+		info "Connecting to $ssid..."
+		if add_wifi "$ssid" "$wpw" "$hidden"; then
+			msg "$(said 2)" 8; step=network
+		else
+			msg "$(said)\n\nCheck the password and try again." 10
+		fi ;;
+	invite)
+		if mesh=$(mesh_addresses | head -1) && [ -n "$mesh" ]; then
+			msg "This Pi is already on a tetron network (address $mesh)." 8
+			invite=; step=apply; continue
+		fi
+		invite=$(w --inputbox "tetron invite key (from: tetron invite NETWORK create)\n\nType or paste it; leave empty to join later with: tetron join -" 13 72) || { step=network; continue; }
+		step=apply ;;
+	apply)
+		info "Setting up..."
+		msgs=
+		set_user "$user" "$pw" || { msg "$(said)" 8; step=user; continue; }
+		set_hostname "$host"
+		joined=
+		if [ -n "$invite" ]; then
+			info "Joining the tetron network..."
+			f=$(mktemp); (umask 077; printf '%s\n' "$invite" > "$f")
+			if out=$(tetron join --invite-file "$f" 2>&1); then joined=1
+			else joined=0; fi
+			rm -f "$f"
+			i=0
+			while [ "$joined" = 1 ] && [ -z "$(mesh_addresses)" ] && [ $i -lt 20 ]; do sleep 1; i=$((i + 1)); done
+		fi
+		mesh=$(mesh_addresses | head -1)
+		lan=$(ip -4 -br addr show scope global 2>/dev/null | awk '$1 !~ /^tun/ { sub("/.*", "", $3); print $3; exit }')
+		text="Done.\n\nUser: $user\nName: $(hostname)"
+		[ -n "$lan" ] && text="$text\nLocal network: $lan  (ssh $user@$(hostname).local)"
+		if [ -n "$mesh" ]; then text="$text\ntetron address: $mesh  (ssh $user@$mesh from your tetron network)"
+		elif [ "$joined" = 0 ]; then text="$text\n\nJoining tetron failed: $(printf %s "$out" | tail -1)\nTry again later: tetron join -"
+		fi
+		msg "$text\n\nNext: the login. Run tetron-wm after logging in." 18
+		finish ;;
+	esac
+done

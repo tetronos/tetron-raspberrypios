@@ -1,0 +1,12 @@
+[Unit]
+Description=TetronOS: first boot result to the boot partition (tetron-setup-report.txt)
+ConditionPathExists=!/var/lib/tetronos/rpi-report.done
+RequiresMountsFor=/boot/firmware
+After=tetronos-firstboot.service tetronos-rpi-bootfs-setup.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/tetronos/rpi-setup-report
+
+[Install]
+WantedBy=multi-user.target

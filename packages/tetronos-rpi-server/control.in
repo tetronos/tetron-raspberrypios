@@ -11,7 +11,8 @@ Depends: tetron (>= 0.15.3), tetron-tui (>= 0.15), tetron-wm (>= 0.15),
  tetronos-console (>= 0.15.0-3), tetronos-console (<< 0.16),
  tetronos-storage (>= 0.15.0-1), tetronos-storage (<< 0.16),
  network-manager, curl, iputils-ping, kmscon (>= 10), libpam-systemd, dbus-user-session,
- fonts-dejavu-core, openssh-server, python3, python3-apt, cloud-init
+ fonts-dejavu-core, openssh-server, python3, python3-apt, cloud-init,
+ whiptail, iw, rfkill, locales, keyboard-configuration, console-setup, tzdata, passwd
 Provides: tetronos-core (= 0.15.0-17), tetronos-server (= 0.15.0-8)
 Conflicts: tetronos-core, tetronos-server, tetronos-install
 Section: metapackages
@@ -28,6 +29,7 @@ Description: TetronOS Server edition for the Raspberry Pi
  Also: no default cloud-init user (the image ships the tetronos user),
  systemd-networkd kept off by a preset (NetworkManager runs the network;
  Debian's preset would enable networkd on the first boot and its
- wait-online would delay every boot by 2 minutes), and a
- tetron invite placed on the boot partition as tetron-invite.txt is joined
- on the first boot.
+ wait-online would delay every boot by 2 minutes), first boot settings
+ from the boot partition (tetron-setup.txt or separate files: user,
+ hostname, keyboard, time zone, locale, Wi-Fi, ssh keys, tetron invite)
+ and, when no user was set there, a setup screen on tty1.

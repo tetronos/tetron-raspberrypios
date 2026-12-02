@@ -120,7 +120,8 @@ chr dpkg -s tetronos-apt-source >/dev/null || die "tetronos-apt-source not insta
 
 say "services"
 # As the x86 image's hook: packages do not enable their units, the image does.
-chr systemctl enable tetron.service tetronos-firstboot.service tetronos-rpi-bootfs-setup.service ssh.service
+chr systemctl enable tetron.service tetronos-firstboot.service tetronos-rpi-bootfs-setup.service \
+	tetronos-rpi-setup-screen.service tetronos-rpi-report.service ssh.service
 # The user is set below, so Raspberry Pi OS's first-boot user dialog is not needed.
 chr systemctl disable userconfig.service
 chr systemctl is-enabled vtium@tty1.service >/dev/null || die "vtium@tty1 not enabled by tetronos-console"
@@ -148,14 +149,56 @@ echo tetron > "$mnt/etc/hostname"
 sed -i 's/\braspberrypi\b/tetron/g' "$mnt/etc/hosts"
 grep -q '127.0.1.1' "$mnt/etc/hosts" || echo '127.0.1.1	tetron' >> "$mnt/etc/hosts"
 
-say "boot partition: network-config ready for Wi-Fi, a README for the other files"
+say "defaults: keyboard us, time zone UTC, locale en_US.UTF-8 (Raspberry Pi OS: gb, Europe/London, en_GB)"
+sed -i -e 's/^XKBLAYOUT=.*/XKBLAYOUT="us"/' -e 's/^XKBVARIANT=.*/XKBVARIANT=""/' "$mnt/etc/default/keyboard"
+ln -sf /usr/share/zoneinfo/UTC "$mnt/etc/localtime"
+echo UTC > "$mnt/etc/timezone"
+sed -i 's/^# *\(en_US.UTF-8 UTF-8\)/\1/' "$mnt/etc/locale.gen"
+chr locale-gen >/dev/null
+chr update-locale LANG=en_US.UTF-8
+
+say "boot partition: tetron-setup.txt template, network-config, TETRONOS-README.txt"
+cat > "$mnt/boot/firmware/tetron-setup.txt" <<'SETUP'
+# TetronOS first boot settings. Remove the "#" in front of a setting and fill it in.
+# Read on the first boot, then this file is deleted (passwords do not stay on the card).
+# Everything is optional: with no user here, a setup screen asks on the first screen
+# (tty1); without a screen, log in over ssh as tetronos, password tetronos.
+# What happened is written to tetron-setup-report.txt on this partition.
+
+# Your user (gets sudo, runs tetron). Password, or password-hash= from: openssl passwd -6
+#user=alice
+#password=
+
+# Name of this Pi on the network and in tetron (default tetron-XXXX)
+#hostname=kitchen-pi
+
+# Keyboard layout [variant] (default us), time zone (default UTC), language (default en_US.UTF-8)
+#keyboard=us
+#timezone=America/New_York
+#locale=en_US.UTF-8
+
+# Wi-Fi (Ethernet needs nothing). Country: two letters, needed for Wi-Fi to work.
+#wifi-country=US
+#wifi-ssid=MyNetwork
+#wifi-password=
+#wifi-hidden=yes
+
+# tetron invite key, from: tetron invite NETWORK create. The Pi joins that network.
+#invite=
+
+# ssh public keys for your user (one per line, repeat ssh-key=). ssh-password=no: keys only.
+#ssh-key=ssh-ed25519 AAAA... me@laptop
+#ssh-password=no
+SETUP
 # cloud-init applies network-config on the first boot (netplan, rendered for NetworkManager by
-# Raspberry Pi OS's 00-network-manager-all.yaml). Ethernet as is; Wi-Fi by removing the "#"s.
+# Raspberry Pi OS's 00-network-manager-all.yaml). For unusual networks only; Wi-Fi is simpler
+# in tetron-setup.txt.
 cat > "$mnt/boot/firmware/network-config" <<'NETCFG'
 # TetronOS: network for the first boot (cloud-init, netplan v2; spaces only, no tabs).
-# Ethernet works as is. Wi-Fi: remove the "#" at the start of each line below "wifis",
-# then set your two-letter country code, network name (SSID) and password.
-# Read on the first boot only; afterwards: sudo nmcli device wifi connect SSID password PASSWORD
+# Ethernet works as is. A plain Wi-Fi network is simpler in tetron-setup.txt; use this
+# file for more: several networks, enterprise Wi-Fi, a fixed address. Example below:
+# remove the "#" at the start of each line below "wifis" and fill in. Read on the first
+# boot only, and this file stays on the card.
 network:
   version: 2
   ethernets:
@@ -174,20 +217,21 @@ network:
 #          password: "YOUR-PASSWORD"
 NETCFG
 cat > "$mnt/boot/firmware/TETRONOS-README.txt" <<'BOOTREADME'
-TetronOS for Raspberry Pi: settings for the first boot, no screen needed.
-Put these files here (this partition) before the first boot. Each is applied and then deleted.
+TetronOS for Raspberry Pi. A screen, keyboard and mouse are optional.
 
-  network-config       Wi-Fi: remove the "#"s in it, fill in country, SSID and password.
-                       Ethernet needs nothing.
-  tetron-invite.txt    one line: a tetron invite key (tetron invite NETWORK create).
-                       The Pi joins that tetron network.
-  tetron-user.txt      one line: NAME:PASSWORD. Your user; without it the user is
-                       tetronos, password tetronos, to be changed at the first login.
-  tetron-hostname.txt  one line: the Pi's name. Default tetron-XXXX (from the serial).
-  tetron-ssh-key.pub   ssh public keys for your user.
+Without a screen: fill in tetron-setup.txt on this partition before the first boot
+(user and password, Wi-Fi, tetron invite, ...). The Pi joins your tetron network; on
+another node of it, tetron status shows the Pi's name and address. Then:
+  ssh USER@ADDRESS        and run tetron-wm
+Result of the first boot: tetron-setup-report.txt (here, after the first boot).
 
-Then: on another node of the tetron network, tetron status shows the Pi and its address;
-ssh NAME@ADDRESS, and run tetron-wm. A screen, keyboard and mouse work too (tty1).
+With a screen and keyboard: just boot. If tetron-setup.txt sets no user, a setup
+screen asks for everything on the first boot.
+
+Separate files work too, instead of the same lines in tetron-setup.txt (they win):
+  tetron-user.txt (NAME:PASSWORD), tetron-hostname.txt, tetron-keyboard.txt,
+  tetron-timezone.txt, tetron-invite.txt, tetron-ssh-key.pub
+network-config: unusual networks only (see the comments in it).
 BOOTREADME
 
 say "first boot work done now"

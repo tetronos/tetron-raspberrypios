@@ -1,0 +1,23 @@
+[Unit]
+Description=TetronOS setup screen on tty1, until setup is done
+ConditionPathExists=!/var/lib/tetronos/setup.done
+After=tetronos-rpi-bootfs-setup.service systemd-user-sessions.service NetworkManager.service tetron.service
+
+[Service]
+# Not oneshot: the boot does not wait for someone at the screen. On a Pi with no screen it
+# waits on tty1 until one is connected; ssh works meanwhile.
+Type=simple
+ExecStartPre=-/usr/bin/dmesg -n 3
+ExecStart=/usr/libexec/tetronos/rpi-setup-screen
+Environment=TERM=linux
+StandardInput=tty
+StandardOutput=tty
+StandardError=journal
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

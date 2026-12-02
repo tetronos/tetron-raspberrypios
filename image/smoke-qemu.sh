@@ -17,6 +17,10 @@
 # Env: KEEP=1 leaves the VM running and its files in work/smoke-qemu/ (ssh: see the end).
 #      INVITE=FILE a tetron invite key (one line) for a test network this machine is on.
 #      USERCONF=NAME:PASSWORD goes to tetron-user.txt; the test logs in with it over ssh.
+#      SETUP=FILE goes to tetron-setup.txt; its user/password/hostname/keyboard/timezone/locale/
+#        wifi/ssh-password settings are checked (ssh-password=no: password login must fail).
+#      WIZARD=NAME:PASSWORD: no user file; the test types into the setup screen on tty1 (QEMU
+#        sendkey) with keyboard us, NAME and PASSWORD, and the INVITE; screenshots wiz-*.ppm.
 set -eu
 [ "$(id -u)" = 0 ] || { echo "run as root: sudo $0 IMAGE" >&2; exit 1; }
 src=${1:?usage: smoke-qemu.sh IMAGE}
@@ -74,7 +78,8 @@ chroot "$mnt" chown -R smoke:smoke /home/smoke/.ssh
 echo 'smoke ALL=(ALL) NOPASSWD:ALL' > "$mnt/etc/sudoers.d/90-smoke"
 chmod 440 "$mnt/etc/sudoers.d/90-smoke"
 cp "$work/key.pub" "$mnt/boot/firmware/tetron-ssh-key.pub"
-[ -n "${INVITE:-}" ] && cp "$INVITE" "$mnt/boot/firmware/tetron-invite.txt"
+[ -n "${INVITE:-}" ] && [ -z "${WIZARD:-}" ] && cp "$INVITE" "$mnt/boot/firmware/tetron-invite.txt"
+[ -n "${SETUP:-}" ] && cp "$SETUP" "$mnt/boot/firmware/tetron-setup.txt"
 [ -n "${USERCONF:-}" ] && printf '%s\n' "$USERCONF" > "$mnt/boot/firmware/tetron-user.txt"
 partuuid=$(sed -n 's/.*root=PARTUUID=\([^ ]*\).*/\1/p' "$mnt/boot/firmware/cmdline.txt")
 rm -f "$mnt/usr/sbin/policy-rc.d"
@@ -103,14 +108,60 @@ until s true 2>/dev/null; do
 	sleep 10
 done
 echo "ssh up after about $((i * 10)) s"
-s 'sudo systemctl is-system-running --wait' || true
+s 'sudo timeout 600 systemctl is-system-running --wait' || true
 s 'sudo systemctl --failed --no-legend --plain' | sed 's/^/failed unit: /'
 i=0
 until s 'test -f /var/lib/tetronos/firstboot.done' || [ $i -ge 60 ]; do i=$((i + 1)); sleep 5; done
 
-u=tetronos
-[ -n "${USERCONF:-}" ] && u=${USERCONF%%:*}
+u=tetronos pw= host= sshpw=yes
+setting() { sed -n "s/^$1=//p" "$SETUP" | tr -d '\r' | tail -1; }
+if [ -n "${USERCONF:-}" ]; then u=${USERCONF%%:*} pw=${USERCONF#*:}
+elif [ -n "${WIZARD:-}" ]; then u=${WIZARD%%:*} pw=${WIZARD#*:}
+elif [ -n "${SETUP:-}" ]; then u=$(setting user) pw=$(setting password) host=$(setting hostname)
+	[ "$(setting ssh-password)" = no ] && sshpw=no
+fi
 fail=0
+if [ -n "${WIZARD:-}" ]; then
+	# Type into the setup screen on tty1, as someone at the Pi would.
+	mon() { printf '%s\n' "$*" | socat - UNIX-CONNECT:"$work/monitor.sock" >/dev/null 2>&1; }
+	key() { mon "sendkey $1"; sleep 0.2; }
+	typ() {
+		printf %s "$1" | fold -w1 | while IFS= read -r c; do
+			case $c in
+			[a-z0-9]) k=$c ;; [A-Z]) k=shift-$(printf %s "$c" | tr 'A-Z' 'a-z') ;;
+			-) k=minus ;; _) k=shift-minus ;; .) k=dot ;; ' ') k=spc ;; /) k=slash ;;
+			:) k=shift-semicolon ;; =) k=equal ;; +) k=shift-equal ;; @) k=shift-2 ;; ,) k=comma ;;
+			*) echo "typ: no key for '$c'" >&2; continue ;;
+			esac
+			key "$k"
+		done
+	}
+	n=0
+	step() { n=$((n + 1)); sleep "${2:-4}"; mon "screendump $work/wiz-$n-$1.ppm"; }
+	i=0
+	until s 'systemctl is-active -q tetronos-rpi-setup-screen' || [ $i -ge 30 ]; do i=$((i + 1)); sleep 5; done
+	check() { what=$1; shift; if r=$(s "sudo sh -c '$*'" 2>&1); then printf 'ok    %s\n' "$what"
+		else printf 'FAIL  %s: %s\n' "$what" "$(echo "$r" | tail -3 | tr '\n' ' ')"; fail=1; fi; }
+	check "setup screen on tty1, VTium waits" 'systemctl is-active tetronos-rpi-setup-screen && ! systemctl is-active -q vtium@tty1.service'
+	step welcome 8; key ret
+	step keyboard; key ret
+	step locale 6; key ret
+	step user; typ "$u"; key ret
+	step password; typ "$pw"; key ret
+	step password2; typ "$pw"; key ret
+	step hostname; key ret
+	step timezone; key ret
+	step network 6; key ret
+	step invite; [ -n "${INVITE:-}" ] && typ "$(head -1 "$INVITE")"; key ret
+	i=0
+	until s "getent passwd $u >/dev/null" || [ $i -ge 30 ]; do i=$((i + 1)); sleep 3; done
+	i=0
+	until s 'ip -4 -o addr show | grep -q tun' || [ -z "${INVITE:-}" ] || [ $i -ge 40 ]; do i=$((i + 1)); sleep 3; done
+	step done 8; key ret
+	i=0
+	until s 'test -e /var/lib/tetronos/setup.done' || [ $i -ge 20 ]; do i=$((i + 1)); sleep 3; done
+	sleep 10
+fi
 check() { # NAME COMMAND: run COMMAND (sh) in the VM as root
 	what=$1; shift
 	if r=$(s "sudo sh -c '$*'" 2>&1); then printf 'ok    %s\n' "$what"
@@ -123,16 +174,25 @@ check "firstboot set the operator ($u)" "journalctl -u tetronos-firstboot -o cat
 check "ssh active" 'systemctl is-active ssh.service'
 check "user $u, uid 1000, bash" "getent passwd $u | grep -q \"^$u:x:1000:1000:[^:]*:/home/$u:/bin/bash\\\$\""
 check "$u in sudo group" "id -nG $u | grep -qw sudo"
-if [ -n "${USERCONF:-}" ]; then
-	check "user file applied and removed" '! test -e /boot/firmware/tetron-user.txt && ! getent passwd tetronos'
+if [ -n "${USERCONF:-}${SETUP:-}${WIZARD:-}" ]; then
+	check "user set, setup done, no tetronos user" '! test -e /boot/firmware/tetron-user.txt && test -e /var/lib/tetronos/setup.done && ! getent passwd tetronos'
+	check "no password change forced" "! chage -l $u | grep -q \"must be changed\""
 else
 	check "password must be changed" 'chage -l tetronos | grep -q "must be changed"'
 fi
 check "no pi user" '! getent passwd pi'
-check "unique hostname tetron-XXXX" 'hostname | grep -qE "^tetron-[0-9a-f]{4}\$" && grep -q "^127.0.1.1.*$(hostname)" /etc/hosts'
+if [ -n "$host" ]; then
+	check "hostname from the setup file" "test \"\$(hostname)\" = $host && grep -q \"^127.0.1.1.*$host\" /etc/hosts"
+else
+	check "unique hostname tetron-XXXX" 'hostname | grep -qE "^tetron-[0-9a-f]{4}\$" && grep -q "^127.0.1.1.*$(hostname)" /etc/hosts'
+fi
 check "ssh key from the boot partition for $u" "grep -q ssh-ed25519 /home/$u/.ssh/authorized_keys && ! test -e /boot/firmware/tetron-ssh-key.pub"
 check "network-config applied (netplan, NetworkManager)" 'ls /etc/netplan/*.yaml && grep -q "e\*" /etc/netplan/*.yaml'
-check "VTium on tty1" 'systemctl is-active vtium@tty1.service'
+if [ -n "${USERCONF:-}${SETUP:-}${WIZARD:-}" ]; then
+	check "VTium on tty1, setup screen gone" 'systemctl is-active vtium@tty1.service && ! systemctl is-active -q tetronos-rpi-setup-screen'
+else
+	check "setup screen on tty1 (no user set), VTium waits" 'systemctl is-active tetronos-rpi-setup-screen && ! systemctl is-active -q vtium@tty1.service'
+fi
 check "userconfig disabled" '! systemctl is-enabled -q userconfig.service'
 check "no Raspberry Pi OS new-user ssh banner" '! test -e /etc/ssh/sshd_config.d/rename_user.conf'
 check "tetron-wm runs" 'tetron-wm --version'
@@ -141,21 +201,42 @@ check "kmscon present" 'kmscon --version'
 check "systemd-networkd off (NetworkManager runs the network)" '! systemctl is-enabled -q systemd-networkd-wait-online.service'
 check "no failed units but the Pi EEPROM check" 'test -z "$(systemctl --failed --no-legend --plain | grep -v rpi-eeprom-update)"'
 check "ssh host keys made on boot" 'test -f /etc/ssh/ssh_host_ed25519_key'
-if [ -n "${USERCONF:-}" ]; then
+if [ -n "${SETUP:-}" ]; then
+	kb=$(setting keyboard); tz=$(setting timezone); lc=$(setting locale); cc=$(setting wifi-country); ssid=$(setting wifi-ssid)
+	[ -n "$kb" ] && check "keyboard $kb" "grep -q \"^XKBLAYOUT=.${kb%% *}.\" /etc/default/keyboard"
+	[ -n "$tz" ] && check "timezone $tz" "test \"\$(cat /etc/timezone)\" = $tz && test \"\$(readlink /etc/localtime)\" = /usr/share/zoneinfo/$tz"
+	[ -n "$lc" ] && check "locale $lc" "grep -q \"^LANG=$lc\" /etc/default/locale && locale -a | grep -qi \"\$(echo $lc | sed s/UTF-8/utf8/)\""
+	[ -n "$cc" ] && check "wifi country $cc" "grep -q \"cfg80211.ieee80211_regdom=$cc\" /boot/firmware/cmdline.txt"
+	[ -n "$ssid" ] && check "wifi network saved" "grep -q \"^ssid=$ssid\" /etc/NetworkManager/system-connections/tetron-wifi.nmconnection && test \"\$(stat -c %a /etc/NetworkManager/system-connections/tetron-wifi.nmconnection)\" = 600"
+	check "setup file deleted, report on the boot partition" '! test -e /boot/firmware/tetron-setup.txt && test -s /boot/firmware/tetron-setup-report.txt && grep -q "First boot result" /boot/firmware/tetron-setup-report.txt'
+	secret=$(setting password)
+	if s "sudo grep -rqF -- '$secret' /boot/firmware /var/log /etc/tetronos-rpi-release" 2>/dev/null; then echo "FAIL  password found in a file it should not be in"; fail=1
+	else echo "ok    password not in the report or logs"; fi
+	# Key login as that user (the setup file's ssh-key or tetron-ssh-key.pub).
+	if [ "$(ssh -q -i "$work/key" -p "$port" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes "$u@127.0.0.1" 'id -u' 2>/dev/null)" = 1000 ]
+	then echo "ok    ssh key login as $u"; else echo "FAIL  ssh key login as $u"; fail=1; fi
+fi
+if [ -n "$pw" ]; then
 	# Password login over ssh as that user, no change forced (an expired password fails here).
-	printf '#!/bin/sh\necho %s\n' "$(printf %s "${USERCONF#*:}" | sed "s/'/'\\\\''/g; s/^/'/; s/\$/'/")" > "$work/askpass"
+	printf '#!/bin/sh\necho %s\n' "$(printf %s "$pw" | sed "s/'/'\\\\''/g; s/^/'/; s/\$/'/")" > "$work/askpass"
 	chmod 700 "$work/askpass"
-	if [ "$(SSH_ASKPASS="$work/askpass" SSH_ASKPASS_REQUIRE=force setsid -w ssh -q -p "$port" \
+	r=$(SSH_ASKPASS="$work/askpass" SSH_ASKPASS_REQUIRE=force setsid -w ssh -q -p "$port" \
 		-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o PubkeyAuthentication=no \
-		-o PreferredAuthentications=password -o ConnectTimeout=10 "$u@127.0.0.1" 'id -u' </dev/null 2>&1)" = 1000 ]
-	then echo "ok    ssh password login as $u"; else echo "FAIL  ssh password login as $u"; fail=1; fi
+		-o PreferredAuthentications=password,keyboard-interactive -o NumberOfPasswordPrompts=1 \
+		-o ConnectTimeout=10 "$u@127.0.0.1" 'id -u' </dev/null 2>&1)
+	if [ "$sshpw" = no ]; then
+		[ "$r" != 1000 ] && echo "ok    ssh password login refused (ssh-password=no)" || { echo "FAIL  ssh password login works despite ssh-password=no"; fail=1; }
+	elif [ "$r" = 1000 ]; then echo "ok    ssh password login as $u"
+	else echo "FAIL  ssh password login as $u"; fail=1; fi
 fi
 # tetron-wm in an ssh terminal (no screen on the Pi): runs until stopped (timeout gives 124).
 if s -tt 'TERM=xterm-256color timeout 5 tetron-wm >/dev/null 2>&1; test $? = 124' 2>/dev/null; then echo "ok    tetron-wm in an ssh terminal"
 else echo "FAIL  tetron-wm in an ssh terminal"; fail=1; fi
 if [ -n "${INVITE:-}" ]; then
-	check "invite taken, file removed" 'journalctl -u tetronos-rpi-bootfs-setup -o cat | grep -q "invite: taken" && ! test -e /boot/firmware/tetron-invite.txt'
-	check "joined the tetron network" 'journalctl -u tetronos-firstboot -o cat | grep -q "join: ok"'
+	if [ -z "${WIZARD:-}" ]; then
+		check "invite taken, file removed" 'journalctl -u tetronos-rpi-bootfs-setup -o cat | grep -q "invite: taken" && ! test -e /boot/firmware/tetron-invite.txt'
+		check "joined the tetron network" 'journalctl -u tetronos-firstboot -o cat | grep -q "join: ok"'
+	fi
 	mip=$(s "ip -4 -o addr show | awk '/tun/ {split(\$4, a, \"/\"); print a[1]; exit}'")
 	echo "mesh address: ${mip:-none}"
 	i=0

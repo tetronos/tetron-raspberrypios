@@ -1,5 +1,11 @@
 #!/bin/sh
 set -e
 if [ "$1" = configure ]; then
-	systemctl enable tetronos-rpi-bootfs-setup.service >/dev/null 2>&1 || true
+	systemctl enable tetronos-rpi-bootfs-setup.service tetronos-rpi-setup-screen.service \
+		tetronos-rpi-report.service >/dev/null 2>&1 || true
+	# Installed on a system that already booted: it is set up, keep the VTium login on tty1.
+	if [ -e /var/lib/tetronos/firstboot.done ]; then
+		mkdir -p /var/lib/tetronos
+		: > /var/lib/tetronos/setup.done
+	fi
 fi

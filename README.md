@@ -10,21 +10,22 @@ The x86 TetronOS (live ISO and installer) is built in [tetron-os](https://github
 |---|---|---|
 | Base | Debian 13, live ISO | Raspberry Pi OS Lite arm64 (Debian 13 based), Raspberry Pi kernel and firmware |
 | Install | boot the ISO, run the installer | flash the image to a card, boot |
-| First user | made by the installer | `tetronos`, password `tetronos`, which must be changed at the first login (the x86 live user's name; `tetron` is the daemon's group) |
-| ssh | on | on (log in as `tetronos` with the password, then change it) |
+| First user | made by the installer | from `tetron-setup.txt` on the boot partition or the setup screen on tty1; otherwise `tetronos` / `tetronos`, changed at the first login (`tetron` is the daemon's group) |
+| ssh | on | on; `ssh-password=no` in `tetron-setup.txt` for keys only |
 | Meta package | `tetronos-server` | `tetronos-rpi-server`: the same set without `tetronos-install` and the x86 Wi-Fi firmware; it provides `tetronos-core` and `tetronos-server`, so packages that depend on them install |
-| Join a mesh at first boot | invite given to the installer | save the invite key as `tetron-invite.txt` on the boot partition before the first boot |
+| Join a mesh at first boot | invite given to the installer | `invite=` in `tetron-setup.txt`, or typed into the setup screen |
 
-Raspberry Pi OS's own pieces stay: its kernel, firmware and boot loader, `raspi-config`, cloud-init (Raspberry Pi Imager's OS customisation for Wi-Fi, keyboard, ssh keys and an extra user works), and the root file system grows to the whole card on the first boot.
+Raspberry Pi OS's own pieces stay: its kernel, firmware and boot loader, `raspi-config`, cloud-init (`network-config` on the boot partition for unusual networks; Raspberry Pi Imager's OS customisation is not supported: it replaces the first user), and the root file system grows to the whole card on the first boot.
 
 ## Use the image
 
-Full steps, Wi-Fi and joining a tetron network: [docs/HOWTO_TetronOS_raspberrypi_flash_wifi_join_tetron_network.md](docs/HOWTO_TetronOS_raspberrypi_flash_wifi_join_tetron_network.md).
+Full steps: [docs/HOWTO_TetronOS_raspberrypi_flash_wifi_join_tetron_network.md](docs/HOWTO_TetronOS_raspberrypi_flash_wifi_join_tetron_network.md).
 
-1. Write `tetronos-rpi-server-YYYYMMDD-HHMM-REV-arm64.img.xz` to a microSD card (16 GB or more) with Raspberry Pi Imager ("Use custom"), or with `xzcat IMAGE.img.xz | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress` on Linux (check `/dev/sdX` with `lsblk` first: dd overwrites the whole device).
-2. Optional, before the first boot, on the card's boot partition (FAT, readable from any computer): `tetron-invite.txt` with a tetron invite key, to join that mesh on the first boot; `tetron-user.txt` with `NAME:PASSWORD` for your own user; Wi-Fi in `network-config` (remove the `#`s, fill in country, SSID, password); `tetron-hostname.txt` with a name (default `tetron-XXXX` from the serial number); `tetron-ssh-key.pub` with ssh public keys for that user. Each is applied at boot and deleted from the card (network-config stays). No screen needed: sign on over the tetron network and run `ssh -t NAME@MESH-IP tetron-wm`.
-3. Put the card in the Pi, connect Ethernet and/or Wi-Fi (skip Raspberry Pi Imager's OS customisation: its user settings replace `tetronos`), a screen and a keyboard if you want the console, and power it on. The first boot resizes the file system and reboots once.
-4. Log in with your user, or `tetronos` / `tetronos` (a new password is then required), on the screen or over ssh: `tetron status` on another node shows the Pi's name and mesh address.
+1. Write `tetronos-rpi-server-YYYYMMDD-HHMM-REV-arm64.img.xz` to a microSD card (16 GB or more) with `xzcat IMAGE.img.xz | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress` (check `/dev/sdX` with `lsblk` first), or Raspberry Pi Imager ("Use custom", no OS customisation).
+2. Without a screen: fill in `tetron-setup.txt` on the card's boot partition (user and password, hostname, keyboard, time zone, locale, Wi-Fi, tetron invite, ssh keys). Applied on the first boot, then deleted; the result is in `tetron-setup-report.txt` there.
+3. With a screen and keyboard: just boot; when no user was set, a setup screen on tty1 asks for the same and joins.
+4. Boot. Defaults: keyboard `us`, time zone `UTC`, locale `en_US.UTF-8`, hostname `tetron-XXXX`, ssh on, user `tetronos` / `tetronos` (new password at first login) when none was set.
+5. On another node: `tetron status` shows the Pi; `ssh -t USER@ADDRESS tetron-wm`.
 
 ## Build the image
 
@@ -48,7 +49,8 @@ The arm64 programs run through QEMU user emulation, so no arm64 machine is neede
 
 - `image/base.conf`: the Raspberry Pi OS Lite image, URL and SHA-256.
 - `image/build-image.sh`: unpacks the base, installs TetronOS in a chroot, sets the user, host name and services, compresses.
-- `image/smoke-qemu.sh`: full-system boot test in QEMU.
+- `image/smoke-qemu.sh`: full-system boot test in QEMU: default, `tetron-user.txt`, `tetron-setup.txt` and setup screen (typed through QEMU) paths, join and ssh over tetron.
+- `packages/tetronos-rpi-server/files/usr/lib/tetronos/rpi-setup-lib.sh`: the settings code shared by the boot partition setup and the setup screen.
 - `packages/build-source-arm64.sh`: VTium and kmscon for arm64, from tetron-os's build scripts.
 - `packages/tetronos-rpi-server/`, `packages/build-meta.sh`: the Pi meta and configuration package.
 
