@@ -163,5 +163,5 @@ xz -T0 -6 -f -k "$img"
 (cd "$work" && sha256sum "$name.img.xz") > "$out/$name.img.xz.sha256"
 mv "$img.xz" "$out/"
 if [ "${KEEP_IMG:-}" = 1 ]; then mv "$img" "$out/"; else rm -f "$img"; fi
-chown "$owner" "$out"/"$name".*
+chown "$owner" "$out" "$out"/"$name".*
 ls -l "$out"/"$name".*
