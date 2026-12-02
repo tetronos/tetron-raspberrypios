@@ -1,0 +1,112 @@
+#!/bin/sh
+# Raspberry Pi, at boot before tetron and the network start: settings left on the boot partition
+# (FAT, writable from any computer before the first boot), so a Pi needs no screen.
+#   tetron-user.txt      NAME:PASSWORD (PASSWORD plain, or a crypt hash such as from
+#                        openssl passwd -6): the first user is renamed to NAME and gets that
+#                        password, no change forced; without it the user is tetronos/tetronos
+#                        and the first login must set a new password
+#   tetron-hostname.txt  hostname; without it the first boot names the Pi tetron-XXXX
+#                        (last 4 hex digits of the Pi serial number), unique per board
+#   tetron-ssh-key.pub   ssh public keys (authorized_keys lines) added for that user
+#   tetron-invite.txt    tetron invite key; tetronos-firstboot joins with it
+# Each file is applied when present and then removed, so a key is not left on the card.
+# No set -e: one failed step must not keep the others (the invite above all) from running.
+set -u
+boot=/boot/firmware
+user=$(getent passwd 1000 | cut -d: -f1)
+named=/var/lib/tetronos/rpi-hostname.done
+first_line() { tr -d '\r' < "$1" | sed -n '/[^[:space:]]/{s/^[[:space:]]*//;s/[[:space:]]*$//;p;q}'; }
+
+set_hostname() {
+	old=$(cat /etc/hostname 2>/dev/null || true)
+	echo "$1" > /etc/hostname
+	{ echo "$1" > /proc/sys/kernel/hostname; } 2>/dev/null || hostname "$1" 2>/dev/null
+	if grep -q '^127\.0\.1\.1' /etc/hosts; then
+		sed -i "s/^127\.0\.1\.1.*/127.0.1.1\t$1/" /etc/hosts
+	else
+		printf '127.0.1.1\t%s\n' "$1" >> /etc/hosts
+	fi
+	echo "hostname: $1 (was ${old:-unset})"
+}
+
+set_user() { # NAME PASSWORD: rename uid 1000 (and its group and home) to NAME, set PASSWORD
+	if ! printf %s "$1" | grep -qE '^[a-z_][a-z0-9_-]{0,31}$'; then
+		echo "user: '$1' is not a valid user name (lowercase letter first, then a-z 0-9 _ -), kept $user"; return
+	fi
+	case $1 in root | tetron | daemon | nobody) echo "user: '$1' is reserved, kept $user"; return ;; esac
+	if [ "$1" != "$user" ] && { getent passwd "$1" || getent group "$1"; } >/dev/null; then
+		echo "user: a user or group '$1' exists, kept $user"; return
+	fi
+	if [ "$1" != "$user" ]; then
+		usermod -l "$1" -d "/home/$1" -m "$user" || return 1
+		groupmod -n "$1" "$user" 2>/dev/null || true
+		sed -i "s/^$user:/$1:/" /etc/subuid /etc/subgid
+		echo "user: $user renamed to $1"
+		user=$1
+	fi
+	case $2 in
+	'$'*) printf '%s:%s\n' "$user" "$2" | chpasswd -e ;;
+	*) printf '%s:%s\n' "$user" "$2" | chpasswd ;;
+	esac || return 1
+	chage -d "$(date +%Y-%m-%d)" "$user"
+	echo "user: password set for $user"
+}
+
+if [ -f "$boot/tetron-user.txt" ]; then
+	line=$(first_line "$boot/tetron-user.txt")
+	rm -f "$boot/tetron-user.txt"
+	case $line in
+	?*:?*) (set_user "${line%%:*}" "${line#*:}") || echo "user: setting the user failed" ;;
+	*) echo "tetron-user.txt: expected NAME:PASSWORD on one line" ;;
+	esac
+fi
+user=$(getent passwd 1000 | cut -d: -f1)
+
+name=
+if [ -f "$boot/tetron-hostname.txt" ]; then
+	# Same rules as tetron's own hostnames: lowercase letters, digits, hyphens, at most 63.
+	name=$(first_line "$boot/tetron-hostname.txt" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '-' | sed 's/^-*//;s/-*$//' | cut -c1-63)
+	rm -f "$boot/tetron-hostname.txt"
+	[ -n "$name" ] || echo "tetron-hostname.txt had no usable name"
+fi
+if [ -z "$name" ] && [ ! -e "$named" ]; then
+	serial=
+	[ -r /proc/device-tree/serial-number ] && serial=$(tr -d '\0' < /proc/device-tree/serial-number)
+	[ -n "$serial" ] || serial=$(cat /etc/machine-id 2>/dev/null)
+	[ -n "$serial" ] || serial=$(od -An -N2 -tx1 /dev/urandom)
+	name=tetron-$(printf %s "$serial" | tr -dc '0-9a-fA-F' | tail -c 4 | tr 'A-F' 'a-f')
+fi
+if [ -n "$name" ]; then
+	set_hostname "$name"
+	mkdir -p "${named%/*}"
+	: > "$named"
+fi
+
+if [ -f "$boot/tetron-ssh-key.pub" ]; then
+	home=$(getent passwd "$user" | cut -d: -f6)
+	install -d -m 700 -o "$user" -g "$user" "$home/.ssh"
+	keys=$(tr -d '\r' < "$boot/tetron-ssh-key.pub" | grep -E '^(ssh-|ecdsa-|sk-)' || true)
+	rm -f "$boot/tetron-ssh-key.pub"
+	if [ -n "$keys" ]; then
+		umask 077
+		printf '%s\n' "$keys" >> "$home/.ssh/authorized_keys"
+		chown "$user:$user" "$home/.ssh/authorized_keys"
+		echo "ssh: $(printf '%s\n' "$keys" | wc -l) key(s) added for $user"
+	else
+		echo "tetron-ssh-key.pub had no ssh public key"
+	fi
+fi
+
+src=$boot/tetron-invite.txt
+if [ -f "$src" ]; then
+	mkdir -p /etc/tetron
+	key=$(first_line "$src")
+	rm -f "$src"
+	if [ -n "$key" ]; then
+		umask 077
+		printf '%s\n' "$key" > /etc/tetron/pending-invite
+		echo "invite: taken from the boot partition"
+	else
+		echo "tetron-invite.txt was empty"
+	fi
+fi

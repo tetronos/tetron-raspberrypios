@@ -8,7 +8,7 @@
 # (packages/build-source-arm64.sh) and tetronos-rpi-server (packages/build-meta.sh). Everything
 # else comes from Raspberry Pi OS's and the tetronos apt repositories (network needed).
 #
-# Output: out/tetronos-rpi-server-YYYYMMDD-arm64.img.xz and .sha256, owned by the calling user.
+# Output: out/tetronos-rpi-server-YYYYMMDD-HHMM-GITREV-arm64.img.xz and .sha256 (never replaced), owned by the calling user.
 # Env: GROW_MB (default 1536) extra MB for the root file system before installing (the Pi grows
 # it to the whole card on its first boot anyway), KEEP_IMG=1 also keeps the uncompressed .img.
 set -eu
@@ -19,9 +19,13 @@ grow=${GROW_MB:-1536}
 debs=$root/cache/debs
 work=$root/work
 out=$root/out
-date=$(date +%Y%m%d)
-name=tetronos-rpi-server-$date-arm64
+# Every build its own name (date, time, git commit); an existing image is never replaced.
+date=$(date +%Y%m%d-%H%M)
+rev=$(git -C "$root" rev-parse --short HEAD 2>/dev/null || echo nogit)
+git -C "$root" diff --quiet HEAD 2>/dev/null || rev=$rev-dirty
+name=tetronos-rpi-server-$date-$rev-arm64
 img=$work/$name.img
+[ ! -e "$out/$name.img.xz" ] || { echo "build-image: $out/$name.img.xz exists; not replacing it" >&2; exit 1; }
 mnt=$work/root
 owner=${SUDO_UID:-0}:${SUDO_GID:-0}
 
@@ -29,7 +33,7 @@ say() { printf '== %s\n' "$*"; }
 die() { printf 'build-image: %s\n' "$*" >&2; exit 1; }
 
 # The local debs this image needs.
-need() { set -- "$debs"/$1; [ -f "$1" ] || die "missing $debs/$1 (see packages/)"; echo "$1"; }
+need() { set -- "$(ls -v "$debs"/$1 2>/dev/null | tail -1)"; [ -f "$1" ] || die "missing $debs/$1 (see packages/)"; echo "$1"; }
 local_debs="$(need 'kmscon_*_arm64.deb') $(need 'vtium_*_arm64.deb') $(need 'tetronos-rpi-server_*_all.deb')"
 [ -e /proc/sys/fs/binfmt_misc/qemu-aarch64 ] || die "no qemu-aarch64 binfmt (apt install qemu-user-static)"
 
@@ -116,7 +120,7 @@ chr dpkg -s tetronos-apt-source >/dev/null || die "tetronos-apt-source not insta
 
 say "services"
 # As the x86 image's hook: packages do not enable their units, the image does.
-chr systemctl enable tetron.service tetronos-firstboot.service tetronos-rpi-invite-import.service ssh.service
+chr systemctl enable tetron.service tetronos-firstboot.service tetronos-rpi-bootfs-setup.service ssh.service
 # The user is set below, so Raspberry Pi OS's first-boot user dialog is not needed.
 chr systemctl disable userconfig.service
 chr systemctl is-enabled vtium@tty1.service >/dev/null || die "vtium@tty1 not enabled by tetronos-console"
@@ -139,10 +143,52 @@ chr passwd -l root >/dev/null
 rm -f "$mnt/etc/ssh/sshd_config.d/rename_user.conf"
 rm -rf "$mnt/var/lib/userconf-pi"
 
-say "hostname tetron"
+say "hostname tetron (first boot renames it tetron-XXXX, see rpi-bootfs-setup)"
 echo tetron > "$mnt/etc/hostname"
 sed -i 's/\braspberrypi\b/tetron/g' "$mnt/etc/hosts"
 grep -q '127.0.1.1' "$mnt/etc/hosts" || echo '127.0.1.1	tetron' >> "$mnt/etc/hosts"
+
+say "boot partition: network-config ready for Wi-Fi, a README for the other files"
+# cloud-init applies network-config on the first boot (netplan, rendered for NetworkManager by
+# Raspberry Pi OS's 00-network-manager-all.yaml). Ethernet as is; Wi-Fi by removing the "#"s.
+cat > "$mnt/boot/firmware/network-config" <<'NETCFG'
+# TetronOS: network for the first boot (cloud-init, netplan v2; spaces only, no tabs).
+# Ethernet works as is. Wi-Fi: remove the "#" at the start of each line below "wifis",
+# then set your two-letter country code, network name (SSID) and password.
+# Read on the first boot only; afterwards: sudo nmcli device wifi connect SSID password PASSWORD
+network:
+  version: 2
+  ethernets:
+    wired:
+      match:
+        name: "e*"
+      dhcp4: true
+      optional: true
+#  wifis:
+#    wlan0:
+#      dhcp4: true
+#      optional: true
+#      regulatory-domain: US
+#      access-points:
+#        "YOUR-SSID":
+#          password: "YOUR-PASSWORD"
+NETCFG
+cat > "$mnt/boot/firmware/TETRONOS-README.txt" <<'BOOTREADME'
+TetronOS for Raspberry Pi: settings for the first boot, no screen needed.
+Put these files here (this partition) before the first boot. Each is applied and then deleted.
+
+  network-config       Wi-Fi: remove the "#"s in it, fill in country, SSID and password.
+                       Ethernet needs nothing.
+  tetron-invite.txt    one line: a tetron invite key (tetron invite NETWORK create).
+                       The Pi joins that tetron network.
+  tetron-user.txt      one line: NAME:PASSWORD. Your user; without it the user is
+                       tetronos, password tetronos, to be changed at the first login.
+  tetron-hostname.txt  one line: the Pi's name. Default tetron-XXXX (from the serial).
+  tetron-ssh-key.pub   ssh public keys for your user.
+
+Then: on another node of the tetron network, tetron status shows the Pi and its address;
+ssh NAME@ADDRESS, and run tetron-wm. A screen, keyboard and mouse work too (tty1).
+BOOTREADME
 
 say "first boot work done now"
 chr ldconfig
@@ -163,7 +209,7 @@ loop=
 trap - EXIT INT TERM
 
 say "compress"
-xz -T0 -6 -f -k "$img"
+xz -T0 -6 -k "$img"
 (cd "$work" && sha256sum "$name.img.xz") > "$out/$name.img.xz.sha256"
 mv "$img.xz" "$out/"
 if [ "${KEEP_IMG:-}" = 1 ]; then mv "$img" "$out/"; else rm -f "$img"; fi

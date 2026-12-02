@@ -1,0 +1,13 @@
+[Unit]
+Description=TetronOS: hostname, ssh keys and tetron invite from the boot partition
+RequiresMountsFor=/boot/firmware /var/lib
+# Hostname before anything announces it (DHCP, mDNS, the tetron roster on join).
+# User before any login (console, VTium, ssh) and before firstboot makes it the tetron operator.
+Before=NetworkManager.service avahi-daemon.service tetron.service tetronos-firstboot.service ssh.service systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/tetronos/rpi-bootfs-setup
+
+[Install]
+WantedBy=multi-user.target

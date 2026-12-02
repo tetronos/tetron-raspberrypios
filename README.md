@@ -21,10 +21,10 @@ Raspberry Pi OS's own pieces stay: its kernel, firmware and boot loader, `raspi-
 
 Full steps, Wi-Fi and joining a tetron network: [docs/HOWTO_TetronOS_raspberrypi_flash_wifi_join_tetron_network.md](docs/HOWTO_TetronOS_raspberrypi_flash_wifi_join_tetron_network.md).
 
-1. Write `tetronos-rpi-server-YYYYMMDD-arm64.img.xz` to a microSD card (16 GB or more) with Raspberry Pi Imager ("Use custom"), or with `xzcat IMAGE.img.xz | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress` on Linux (check `/dev/sdX` with `lsblk` first: dd overwrites the whole device).
-2. Optional, before the first boot, on the card's boot partition (FAT, readable from any computer): `tetron-invite.txt` with a tetron invite key, to join that mesh on the first boot.
-3. Put the card in the Pi, connect Ethernet (or set Wi-Fi in `network-config` on the boot partition; skip Imager's OS customisation, its user settings replace `tetronos`), a screen and a keyboard if you want the console, and power it on. The first boot resizes the file system and reboots once.
-4. Log in as `tetronos` with password `tetronos`, on the screen or with `ssh tetronos@tetron.local`, and choose a new password.
+1. Write `tetronos-rpi-server-YYYYMMDD-HHMM-REV-arm64.img.xz` to a microSD card (16 GB or more) with Raspberry Pi Imager ("Use custom"), or with `xzcat IMAGE.img.xz | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress` on Linux (check `/dev/sdX` with `lsblk` first: dd overwrites the whole device).
+2. Optional, before the first boot, on the card's boot partition (FAT, readable from any computer): `tetron-invite.txt` with a tetron invite key, to join that mesh on the first boot; `tetron-user.txt` with `NAME:PASSWORD` for your own user; Wi-Fi in `network-config` (remove the `#`s, fill in country, SSID, password); `tetron-hostname.txt` with a name (default `tetron-XXXX` from the serial number); `tetron-ssh-key.pub` with ssh public keys for that user. Each is applied at boot and deleted from the card (network-config stays). No screen needed: sign on over the tetron network and run `ssh -t NAME@MESH-IP tetron-wm`.
+3. Put the card in the Pi, connect Ethernet and/or Wi-Fi (skip Raspberry Pi Imager's OS customisation: its user settings replace `tetronos`), a screen and a keyboard if you want the console, and power it on. The first boot resizes the file system and reboots once.
+4. Log in with your user, or `tetronos` / `tetronos` (a new password is then required), on the screen or over ssh: `tetron status` on another node shows the Pi's name and mesh address.
 
 ## Build the image
 

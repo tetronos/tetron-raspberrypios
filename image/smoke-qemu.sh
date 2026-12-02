@@ -6,11 +6,17 @@
 #
 # The copy gets Debian's generic arm64 kernel (linux-image-arm64), since the Raspberry Pi kernel
 # only boots on Pi hardware, and a test user "smoke" with an ssh key and password-less sudo
-# (uid 1001: tetronos stays the first user, the one firstboot picks). The image itself is not
+# (uid 60001, outside the 1000-59999 range firstboot picks the operator from). The image itself is not
 # changed. Needs: qemu-system-arm, network (the kernel comes from deb.debian.org).
 #
-# Usage: sudo image/smoke-qemu.sh out/tetronos-rpi-server-YYYYMMDD-arm64.img[.xz]
+# The boot partition gets what a headless user leaves there: tetron-ssh-key.pub (the test key,
+# for tetronos) and, with INVITE, tetron-invite.txt. With INVITE the test also checks the join and
+# reaches the VM over the tetron network from this machine (which must be on that network).
+#
+# Usage: sudo image/smoke-qemu.sh out/tetronos-rpi-server-YYYYMMDD-HHMM-REV-arm64.img[.xz]
 # Env: KEEP=1 leaves the VM running and its files in work/smoke-qemu/ (ssh: see the end).
+#      INVITE=FILE a tetron invite key (one line) for a test network this machine is on.
+#      USERCONF=NAME:PASSWORD goes to tetron-user.txt; the test logs in with it over ssh.
 set -eu
 [ "$(id -u)" = 0 ] || { echo "run as root: sudo $0 IMAGE" >&2; exit 1; }
 src=${1:?usage: smoke-qemu.sh IMAGE}
@@ -61,12 +67,15 @@ cp "$mnt/boot/initrd.img-${k##*/vmlinuz-}" "$work/initrd"
 
 echo "== test user smoke"
 ssh-keygen -q -t ed25519 -N '' -f "$work/key"
-chroot "$mnt" useradd -m -s /bin/bash -u 1001 smoke
+chroot "$mnt" useradd -m -s /bin/bash -u 60001 smoke
 mkdir -p "$mnt/home/smoke/.ssh"
 cp "$work/key.pub" "$mnt/home/smoke/.ssh/authorized_keys"
 chroot "$mnt" chown -R smoke:smoke /home/smoke/.ssh
 echo 'smoke ALL=(ALL) NOPASSWD:ALL' > "$mnt/etc/sudoers.d/90-smoke"
 chmod 440 "$mnt/etc/sudoers.d/90-smoke"
+cp "$work/key.pub" "$mnt/boot/firmware/tetron-ssh-key.pub"
+[ -n "${INVITE:-}" ] && cp "$INVITE" "$mnt/boot/firmware/tetron-invite.txt"
+[ -n "${USERCONF:-}" ] && printf '%s\n' "$USERCONF" > "$mnt/boot/firmware/tetron-user.txt"
 partuuid=$(sed -n 's/.*root=PARTUUID=\([^ ]*\).*/\1/p' "$mnt/boot/firmware/cmdline.txt")
 rm -f "$mnt/usr/sbin/policy-rc.d"
 cp "$work/resolv.conf" "$mnt/etc/resolv.conf"
@@ -99,6 +108,8 @@ s 'sudo systemctl --failed --no-legend --plain' | sed 's/^/failed unit: /'
 i=0
 until s 'test -f /var/lib/tetronos/firstboot.done' || [ $i -ge 60 ]; do i=$((i + 1)); sleep 5; done
 
+u=tetronos
+[ -n "${USERCONF:-}" ] && u=${USERCONF%%:*}
 fail=0
 check() { # NAME COMMAND: run COMMAND (sh) in the VM as root
 	what=$1; shift
@@ -108,13 +119,19 @@ check() { # NAME COMMAND: run COMMAND (sh) in the VM as root
 check "tetron daemon active" 'systemctl is-active tetron.service'
 check "tetron answers" 'tetron status'
 check "firstboot ran" 'test -f /var/lib/tetronos/firstboot.done'
-check "firstboot set the operator" 'journalctl -u tetronos-firstboot -o cat | grep -q "operator: tetronos"'
+check "firstboot set the operator ($u)" "journalctl -u tetronos-firstboot -o cat | grep -q \"operator: $u\""
 check "ssh active" 'systemctl is-active ssh.service'
-check "user tetronos, uid 1000, bash" 'getent passwd tetronos | grep -q "^tetronos:x:1000:1000:[^:]*:/home/tetronos:/bin/bash$"'
-check "tetronos in sudo group" 'id -nG tetronos | grep -qw sudo'
-check "password must be changed" 'chage -l tetronos | grep -q "must be changed"'
+check "user $u, uid 1000, bash" "getent passwd $u | grep -q \"^$u:x:1000:1000:[^:]*:/home/$u:/bin/bash\\\$\""
+check "$u in sudo group" "id -nG $u | grep -qw sudo"
+if [ -n "${USERCONF:-}" ]; then
+	check "user file applied and removed" '! test -e /boot/firmware/tetron-user.txt && ! getent passwd tetronos'
+else
+	check "password must be changed" 'chage -l tetronos | grep -q "must be changed"'
+fi
 check "no pi user" '! getent passwd pi'
-check "hostname tetron" 'test "$(hostname)" = tetron'
+check "unique hostname tetron-XXXX" 'hostname | grep -qE "^tetron-[0-9a-f]{4}\$" && grep -q "^127.0.1.1.*$(hostname)" /etc/hosts'
+check "ssh key from the boot partition for $u" "grep -q ssh-ed25519 /home/$u/.ssh/authorized_keys && ! test -e /boot/firmware/tetron-ssh-key.pub"
+check "network-config applied (netplan, NetworkManager)" 'ls /etc/netplan/*.yaml && grep -q "e\*" /etc/netplan/*.yaml'
 check "VTium on tty1" 'systemctl is-active vtium@tty1.service'
 check "userconfig disabled" '! systemctl is-enabled -q userconfig.service'
 check "no Raspberry Pi OS new-user ssh banner" '! test -e /etc/ssh/sshd_config.d/rename_user.conf'
@@ -124,6 +141,29 @@ check "kmscon present" 'kmscon --version'
 check "systemd-networkd off (NetworkManager runs the network)" '! systemctl is-enabled -q systemd-networkd-wait-online.service'
 check "no failed units but the Pi EEPROM check" 'test -z "$(systemctl --failed --no-legend --plain | grep -v rpi-eeprom-update)"'
 check "ssh host keys made on boot" 'test -f /etc/ssh/ssh_host_ed25519_key'
+if [ -n "${USERCONF:-}" ]; then
+	# Password login over ssh as that user, no change forced (an expired password fails here).
+	printf '#!/bin/sh\necho %s\n' "$(printf %s "${USERCONF#*:}" | sed "s/'/'\\\\''/g; s/^/'/; s/\$/'/")" > "$work/askpass"
+	chmod 700 "$work/askpass"
+	if [ "$(SSH_ASKPASS="$work/askpass" SSH_ASKPASS_REQUIRE=force setsid -w ssh -q -p "$port" \
+		-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o PubkeyAuthentication=no \
+		-o PreferredAuthentications=password -o ConnectTimeout=10 "$u@127.0.0.1" 'id -u' </dev/null 2>&1)" = 1000 ]
+	then echo "ok    ssh password login as $u"; else echo "FAIL  ssh password login as $u"; fail=1; fi
+fi
+# tetron-wm in an ssh terminal (no screen on the Pi): runs until stopped (timeout gives 124).
+if s -tt 'TERM=xterm-256color timeout 5 tetron-wm >/dev/null 2>&1; test $? = 124' 2>/dev/null; then echo "ok    tetron-wm in an ssh terminal"
+else echo "FAIL  tetron-wm in an ssh terminal"; fail=1; fi
+if [ -n "${INVITE:-}" ]; then
+	check "invite taken, file removed" 'journalctl -u tetronos-rpi-bootfs-setup -o cat | grep -q "invite: taken" && ! test -e /boot/firmware/tetron-invite.txt'
+	check "joined the tetron network" 'journalctl -u tetronos-firstboot -o cat | grep -q "join: ok"'
+	mip=$(s "ip -4 -o addr show | awk '/tun/ {split(\$4, a, \"/\"); print a[1]; exit}'")
+	echo "mesh address: ${mip:-none}"
+	i=0
+	until [ -n "$mip" ] && ping -c1 -W3 "$mip" >/dev/null 2>&1 || [ $i -ge 30 ]; do i=$((i + 1)); sleep 5; done
+	if [ -n "$mip" ] && ssh -q -i "$work/key" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+		-o ConnectTimeout=20 -o BatchMode=yes "smoke@$mip" true; then echo "ok    ssh over the tetron network ($mip)"
+	else echo "FAIL  ssh over the tetron network (${mip:-no mesh address})"; fail=1; fi
+fi
 # A screenshot of tty1 (VTium), for a look.
 printf 'screendump %s\n' "$work/tty1.ppm" | socat - UNIX-CONNECT:"$work/monitor.sock" >/dev/null 2>&1 || true
 [ -f "$work/tty1.ppm" ] && echo "screen: $work/tty1.ppm"
