@@ -120,6 +120,8 @@ check "userconfig disabled" '! systemctl is-enabled -q userconfig.service'
 check "tetron-wm runs" 'tetron-wm --version'
 check "tetron-tui runs" 'tetron-tui --version'
 check "kmscon present" 'kmscon --version'
+check "systemd-networkd off (NetworkManager runs the network)" '! systemctl is-enabled -q systemd-networkd-wait-online.service'
+check "no failed units but the Pi EEPROM check" 'test -z "$(systemctl --failed --no-legend --plain | grep -v rpi-eeprom-update)"'
 check "ssh host keys made on boot" 'test -f /etc/ssh/ssh_host_ed25519_key'
 # A screenshot of tty1 (VTium), for a look.
 printf 'screendump %s\n' "$work/tty1.ppm" | socat - UNIX-CONNECT:"$work/monitor.sock" >/dev/null 2>&1 || true

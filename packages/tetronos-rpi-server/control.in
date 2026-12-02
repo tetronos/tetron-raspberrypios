@@ -25,6 +25,9 @@ Description: TetronOS Server edition for the Raspberry Pi
  Wi-Fi firmware (Raspberry Pi OS carries the Pi's own). It provides
  tetronos-core and tetronos-server so packages that need them install.
  .
- Also: no default cloud-init user (the image ships the tetron user), and a
+ Also: no default cloud-init user (the image ships the tetronos user),
+ systemd-networkd kept off by a preset (NetworkManager runs the network;
+ Debian's preset would enable networkd on the first boot and its
+ wait-online would delay every boot by 2 minutes), and a
  tetron invite placed on the boot partition as tetron-invite.txt is joined
  on the first boot.

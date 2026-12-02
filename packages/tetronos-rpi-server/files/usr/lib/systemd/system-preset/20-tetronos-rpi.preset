@@ -1,0 +1,8 @@
+# TetronOS on Raspberry Pi OS: NetworkManager runs the network. On the first boot systemd applies the
+# presets, and Debian's 90-systemd.preset enables systemd-networkd and its wait-online service; with
+# nothing for networkd to configure, wait-online then fails after 2 minutes on every boot, and
+# tetron.service (after network-online.target) starts that much later. A lower number wins.
+disable systemd-networkd.service
+disable systemd-networkd.socket
+disable systemd-networkd-wait-online.service
+disable systemd-network-generator.service
