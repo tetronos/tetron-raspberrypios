@@ -10,8 +10,8 @@ The x86 TetronOS (live ISO and installer) is built in [tetron-os](https://github
 |---|---|---|
 | Base | Debian 13, live ISO | Raspberry Pi OS Lite arm64 (Debian 13 based), Raspberry Pi kernel and firmware |
 | Install | boot the ISO, run the installer | flash the image to a card, boot |
-| First user | made by the installer | `tetron`, password `tetron`, which must be changed at the first login |
-| ssh | on | on (log in as `tetron` with the password, then change it) |
+| First user | made by the installer | `tetronos`, password `tetronos`, which must be changed at the first login (the x86 live user's name; `tetron` is the daemon's group) |
+| ssh | on | on (log in as `tetronos` with the password, then change it) |
 | Meta package | `tetronos-server` | `tetronos-rpi-server`: the same set without `tetronos-install` and the x86 Wi-Fi firmware; it provides `tetronos-core` and `tetronos-server`, so packages that depend on them install |
 | Join a mesh at first boot | invite given to the installer | save the invite key as `tetron-invite.txt` on the boot partition before the first boot |
 
@@ -22,7 +22,7 @@ Raspberry Pi OS's own pieces stay: its kernel, firmware and boot loader, `raspi-
 1. Write `tetronos-rpi-server-YYYYMMDD-arm64.img.xz` to a microSD card (16 GB or more) with Raspberry Pi Imager ("Use custom"), or with `xzcat IMAGE.img.xz | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress` on Linux (check `/dev/sdX` with `lsblk` first: dd overwrites the whole device).
 2. Optional, before the first boot, on the card's boot partition (FAT, readable from any computer): `tetron-invite.txt` with a tetron invite key, to join that mesh on the first boot.
 3. Put the card in the Pi, connect Ethernet (or set Wi-Fi in Raspberry Pi Imager's OS customisation), a screen and a keyboard if you want the console, and power it on. The first boot resizes the file system and reboots once.
-4. Log in as `tetron` with password `tetron`, on the screen or with `ssh tetron@tetron.local`, and choose a new password.
+4. Log in as `tetronos` with password `tetronos`, on the screen or with `ssh tetronos@tetron.local`, and choose a new password.
 
 ## Build the image
 
@@ -35,18 +35,18 @@ packages/build-source-arm64.sh kmscon      # about 30 minutes under emulation
 packages/build-source-arm64.sh vtium       # an hour or more under emulation
 packages/build-meta.sh
 sudo image/build-image.sh                  # about 15 minutes, needs network
-sudo image/smoke-nspawn.sh out/tetronos-rpi-server-*-arm64.img.xz
+sudo image/smoke-qemu.sh out/tetronos-rpi-server-*-arm64.img.xz   # boots a copy in QEMU, 10 to 20 minutes
 ```
 
 The arm64 programs run through QEMU user emulation, so no arm64 machine is needed. The VTium and kmscon builds need `packaging/*/build-in-container.sh` from tetron-os with architecture support (branch `feat/arm64-console-packages` until it is merged). Results are cached in `cache/` and the image goes to `out/`, both ignored by git. The base image is pinned in `image/base.conf`.
 
-`image/smoke-nspawn.sh` boots the image's system in a container and checks what does not need Pi hardware: tetron answers, the first boot made `tetron` the operator, ssh runs, the password must be changed, the programs start.
+`image/smoke-qemu.sh` boots a copy of the image in QEMU's arm64 virtual machine (with Debian's generic arm64 kernel, as the Pi kernel needs Pi hardware) and checks over ssh what does not need Pi hardware: tetron answers, the first boot made `tetronos` the operator, ssh runs, the password must be changed, the programs start.
 
 ## Layout
 
 - `image/base.conf`: the Raspberry Pi OS Lite image, URL and SHA-256.
 - `image/build-image.sh`: unpacks the base, installs TetronOS in a chroot, sets the user, host name and services, compresses.
-- `image/smoke-nspawn.sh`: container boot test.
+- `image/smoke-qemu.sh`: full-system boot test in QEMU.
 - `packages/build-source-arm64.sh`: VTium and kmscon for arm64, from tetron-os's build scripts.
 - `packages/tetronos-rpi-server/`, `packages/build-meta.sh`: the Pi meta and configuration package.
 

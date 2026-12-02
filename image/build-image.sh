@@ -107,9 +107,8 @@ say "install TetronOS Server"
 mkdir -p "$mnt/tmp/tetronos-debs"
 for d in $local_debs; do cp "$d" "$mnt/tmp/tetronos-debs/"; done
 chr env DEBIAN_FRONTEND=noninteractive apt-get -q update
-# tetronos-apt-source installs the same two files apt was just given (the lists are fetched
-# already): remove them so the package owns them.
-rm -f "$mnt/usr/share/keyrings/tetronos-archive-keyring.gpg" "$mnt/etc/apt/sources.list.d/tetronos.sources"
+# tetronos-apt-source installs the same two files apt was just given; dpkg takes them over
+# (--force-confnew for the sources file, a conffile of that package).
 chr sh -c 'cd /tmp/tetronos-debs && DEBIAN_FRONTEND=noninteractive apt-get -q -y --no-install-recommends \
 	-o Dpkg::Options::=--force-confnew install ./*.deb tetronos-apt-source tetron-catalog-data'
 rm -rf "$mnt/tmp/tetronos-debs"
@@ -122,16 +121,18 @@ chr systemctl enable tetron.service tetronos-firstboot.service tetronos-rpi-invi
 chr systemctl disable userconfig.service
 chr systemctl is-enabled vtium@tty1.service >/dev/null || die "vtium@tty1 not enabled by tetronos-console"
 
-say "user tetron (password tetron, to be changed at the first login)"
+say "user tetronos (password tetronos, to be changed at the first login)"
+# The name of the x86 live system's user. Not "tetron": the tetron package owns a system group of
+# that name (access to the daemon), so a user tetron could not have its own group.
 first=$(chr getent passwd 1000 | cut -d: -f1)
 [ "$first" = pi ] || die "uid 1000 is '$first', expected pi"
-chr usermod -l tetron pi
-chr usermod -m -d /home/tetron tetron
-chr groupmod -n tetron pi
-sed -i 's/^pi:/tetron:/' "$mnt/etc/subuid" "$mnt/etc/subgid"
-chr usermod -s /bin/bash tetron
-echo 'tetron:tetron' | chr chpasswd
-chr chage -d 0 tetron
+chr usermod -l tetronos pi
+chr usermod -m -d /home/tetronos tetronos
+chr groupmod -n tetronos pi
+sed -i 's/^pi:/tetronos:/' "$mnt/etc/subuid" "$mnt/etc/subgid"
+chr usermod -s /bin/bash tetronos
+echo 'tetronos:tetronos' | chr chpasswd
+chr chage -d 0 tetronos
 chr passwd -l root >/dev/null
 
 say "hostname tetron"
