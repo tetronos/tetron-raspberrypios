@@ -134,6 +134,10 @@ chr usermod -s /bin/bash tetronos
 echo 'tetronos:tetronos' | chr chpasswd
 chr chage -d 0 tetronos
 chr passwd -l root >/dev/null
+# What Raspberry Pi OS's cancel-rename does once a user is set, minus its getty@tty1 (VTium owns
+# tty1): drop the ssh banner that says no user is set up yet, and userconf-pi's state.
+rm -f "$mnt/etc/ssh/sshd_config.d/rename_user.conf"
+rm -rf "$mnt/var/lib/userconf-pi"
 
 say "hostname tetron"
 echo tetron > "$mnt/etc/hostname"
