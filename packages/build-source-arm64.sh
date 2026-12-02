@@ -29,9 +29,28 @@ script=$tos/packaging/$name/build-in-container.sh
 [ -f "$script" ] || { echo "no build script: $script" >&2; exit 1; }
 tmp=$(mktemp -d "$root/cache/build-$name.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
+faces=
+if [ "$name" = vtium ]; then
+	# VTium's Cullet Mono font: FontForge under arm64 writes different bytes than vtium pins,
+	# and a font file is the same on every architecture, so take the faces from the amd64
+	# package (tetron-os's build cache, else the tetronos apt repository). The build checks
+	# them against vtium's pins.
+	amd=$tos/packaging/cache/source/${name}_${ver}_amd64.deb
+	if [ ! -f "$amd" ]; then
+		amd=$tmp/amd64.deb
+		file=$(curl -fsS https://tetronos.github.io/apt/dists/stable/main/binary-amd64/Packages |
+			awk -v v="$ver" '/^Package: vtium$/{f=1} f&&/^Version:/{ok=($2==v)} f&&ok&&/^Filename:/{print $2; exit} /^$/{f=0}')
+		[ -n "$file" ] || { echo "no amd64 vtium $ver to take the font faces from" >&2; exit 1; }
+		curl -fsSL -o "$amd" "https://tetronos.github.io/apt/$file"
+	fi
+	mkdir -p "$tmp/x" "$tmp/faces"
+	dpkg-deb -x "$amd" "$tmp/x"
+	cp "$tmp/x/usr/share/vtium/fonts/CulletMono-Regular.ttf" "$tmp/x/usr/share/vtium/fonts/CulletMono-Bold.ttf" "$tmp/faces/"
+	faces=$tmp/faces
+fi
 echo "building $deb in an arm64 debian:trixie container (QEMU emulation)"
 docker run --rm --platform linux/arm64 -v "$(dirname "$script"):/src:ro" -v "$tmp:/out" \
-	-e "VERSION=$ver" debian:trixie sh /src/build-in-container.sh
+	${faces:+-v "$faces:/faces:ro"} -e "VERSION=$ver" debian:trixie sh /src/build-in-container.sh
 [ -f "$tmp/$deb" ] || { echo "the build made no $deb:" >&2; ls -l "$tmp" >&2; exit 1; }
 [ "$(dpkg-deb -f "$tmp/$deb" Architecture)" = arm64 ] || { echo "$deb is not arm64" >&2; exit 1; }
 mv "$tmp/$deb" "$out/"
