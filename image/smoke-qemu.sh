@@ -124,7 +124,8 @@ fail=0
 if [ -n "${WIZARD:-}" ]; then
 	# Type into the setup screen on tty1, as someone at the Pi would.
 	mon() { printf '%s\n' "$*" | socat - UNIX-CONNECT:"$work/monitor.sock" >/dev/null 2>&1; }
-	key() { mon "sendkey $1"; sleep 0.2; }
+	# Slow and held: under emulation load, fast key events get lost (a test showed "dave" typed as "dav").
+	key() { mon "sendkey $1 150"; sleep 0.6; }
 	typ() {
 		printf %s "$1" | fold -w1 | while IFS= read -r c; do
 			case $c in
