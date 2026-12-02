@@ -50,6 +50,8 @@ cp -L /etc/resolv.conf "$mnt/etc/resolv.conf"
 printf '#!/bin/sh\nexit 101\n' > "$mnt/usr/sbin/policy-rc.d"; chmod 755 "$mnt/usr/sbin/policy-rc.d"
 
 echo "== generic arm64 kernel in the copy"
+# Raspberry Pi OS builds its initramfs for the Pi; the virt machine's disk and GPU need these.
+printf '%s\n' virtio_pci virtio_blk virtio_net virtio_gpu >> "$mnt/etc/initramfs-tools/modules"
 chroot "$mnt" env DEBIAN_FRONTEND=noninteractive apt-get -q update >/dev/null
 chroot "$mnt" env DEBIAN_FRONTEND=noninteractive apt-get -q -y --no-install-recommends install linux-image-arm64 >"$work/kernel-install.log" 2>&1 ||
 	{ tail -20 "$work/kernel-install.log"; exit 1; }
@@ -75,7 +77,7 @@ trap - EXIT INT TERM
 echo "== boot (TCG, slow: several minutes)"
 qemu-system-aarch64 -M virt -cpu max -smp 4 -m 3072 \
 	-kernel "$work/vmlinuz" -initrd "$work/initrd" \
-	-append "root=PARTUUID=$partuuid rootwait rw console=ttyAMA0 console=tty1" \
+	-append "root=PARTUUID=$partuuid rootwait rw console=tty1 console=ttyAMA0" \
 	-drive file="$img",if=virtio,format=raw \
 	-netdev user,id=n0,hostfwd=tcp:127.0.0.1:$port-:22 -device virtio-net-pci,netdev=n0 \
 	-device virtio-gpu-pci -device qemu-xhci -device usb-kbd -device usb-tablet \
