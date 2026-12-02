@@ -1,6 +1,10 @@
 # TetronOS for the Raspberry Pi
 
-A bootable TetronOS Server image for the Raspberry Pi 5 (and other 64-bit Pis Raspberry Pi OS supports): Raspberry Pi OS Lite arm64 (Debian 13 trixie) with the TetronOS Server edition installed on top. You get the VTium console on the screen, tetron-wm, the tetron mesh daemon, tetron-tui and ssh. Status: first version, not yet tested on hardware.
+A bootable TetronOS Server image for the Raspberry Pi 5 (and other 64-bit Pis Raspberry Pi OS supports): Raspberry Pi OS Lite arm64 (Debian 13 trixie) with the TetronOS Server edition installed on top. You get the VTium console on the screen, tetron-wm, the tetron mesh daemon, tetron-tui and ssh. Write your user, Wi-Fi and a tetron invite into `tetron-setup.txt` on the card and the Pi joins your mesh with no screen attached; with a screen, a setup screen asks instead.
+
+Web page: <https://tetronos.github.io/tetron-raspberrypios/>. Download: [releases](https://github.com/tetronos/tetron-raspberrypios/releases/latest).
+
+Status: beta. Tested on a Raspberry Pi 5 (headless, over Wi-Fi: set up from `tetron-setup.txt`, joined a tetron network, ssh and tetron-wm over the mesh) and in QEMU's arm64 machine (all setup paths). Other 64-bit Pis are untested.
 
 The x86 TetronOS (live ISO and installer) is built in [tetron-os](https://github.com/tetronos/tetron-os). This repository makes the Pi image from the same packages, which come from the [tetronos apt repository](https://tetronos.github.io/apt/) (arm64 builds of tetron, tetron-wm, tetron-tui and the TetronOS configuration packages), plus three packages built here: VTium and kmscon for arm64, and `tetronos-rpi-server`.
 
@@ -43,7 +47,7 @@ sudo image/smoke-qemu.sh out/tetronos-rpi-server-*-arm64.img.xz   # boots a copy
 
 The arm64 programs run through QEMU user emulation, so no arm64 machine is needed. The VTium and kmscon builds need `packaging/*/build-in-container.sh` from tetron-os with architecture support (branch `feat/arm64-console-packages` until it is merged). Results are cached in `cache/` and the image goes to `out/`, both ignored by git. The base image is pinned in `image/base.conf`.
 
-`image/smoke-qemu.sh` boots a copy of the image in QEMU's arm64 virtual machine (with Debian's generic arm64 kernel, as the Pi kernel needs Pi hardware) and checks over ssh what does not need Pi hardware: tetron answers, the first boot made `tetronos` the operator, ssh runs, the password must be changed, the programs start.
+`image/smoke-qemu.sh` boots a copy of the image in QEMU's arm64 virtual machine (with Debian's generic arm64 kernel, as the Pi kernel needs Pi hardware) and checks over ssh what does not need Pi hardware: the services, the user and operator, ssh, the programs, and with its options the `tetron-user.txt`, `tetron-setup.txt` and setup screen paths (the setup screen is typed into through QEMU's monitor). With `INVITE=FILE` for a test network the build machine is on, it also checks the join and ssh over the mesh. See the comments at the top of the script.
 
 ## Layout
 
@@ -53,6 +57,7 @@ The arm64 programs run through QEMU user emulation, so no arm64 machine is neede
 - `packages/tetronos-rpi-server/files/usr/lib/tetronos/rpi-setup-lib.sh`: the settings code shared by the boot partition setup and the setup screen.
 - `packages/build-source-arm64.sh`: VTium and kmscon for arm64, from tetron-os's build scripts.
 - `packages/tetronos-rpi-server/`, `packages/build-meta.sh`: the Pi meta and configuration package.
+- `docs/index.html`: the web page; `docs/HOWTO_*.md`: the full walkthrough.
 
 ## Licence
 

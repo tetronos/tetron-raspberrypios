@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="https://tetronos.github.io/images/icon.svg">
+<link rel="icon" type="image/png" href="https://tetronos.github.io/images/icon.png">
+<script>try{var t=localStorage.getItem("theme");document.documentElement.setAttribute("data-theme",t==="dark"?"dark":"light")}catch(e){}</script>
+<title>TetronOS for Raspberry Pi: plug it in, it joins your mesh</title>
+<meta name="description" content="TetronOS Server for the Raspberry Pi 5: a card image on Raspberry Pi OS Lite. Write your user, Wi-Fi and tetron invite to one file on the card, plug the Pi in, and it joins your tetron mesh network. No screen needed.">
+<style>
+  :root { --bg:#0e1116; --surface:#161b22; --fg:#e6eaf0; --muted:#98a3b1; --border:#2a323d; --accent:#7ee0b0; --accent-2:#8fb8dc;
+    --mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace; --sans:system-ui,-apple-system,"Segoe UI",sans-serif; color-scheme:dark; }
+  @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --bg:#f6f8fa; --surface:#ffffff; --fg:#1b222c; --muted:#556170; --border:#d5dce5;
+    --accent:#14744c; --accent-2:#2a5f8f; color-scheme:light; } }
+  :root[data-theme="light"] { --bg:#f6f8fa; --surface:#ffffff; --fg:#1b222c; --muted:#556170; --border:#d5dce5; --accent:#14744c; --accent-2:#2a5f8f; color-scheme:light; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.65 var(--sans); -webkit-font-smoothing:antialiased; }
+  a { color:var(--accent-2); }
+  :focus-visible { outline:2px solid var(--accent-2); outline-offset:2px; }
+  .wrap { max-width:62rem; margin:0 auto; padding:0 16px; }
+  nav { border-bottom:1px solid var(--border); }
+  nav .wrap { display:flex; gap:16px; align-items:center; height:48px; font:.85rem var(--mono); }
+  nav .brand { display:flex; align-items:center; gap:8px; color:var(--accent); font-weight:700; margin-right:auto; text-decoration:none; }
+  nav .brand img { width:20px; height:20px; }
+  nav a { color:var(--muted); text-decoration:none; } nav a:hover { color:var(--fg); }
+  .tbtn { background:none; color:var(--muted); border:1px solid var(--border); border-radius:6px; padding:3px 10px; font:.75rem var(--mono); cursor:pointer; }
+  header { padding:3.5rem 0 2rem; }
+  h1 { font-size:clamp(2rem,7vw,3.4rem); line-height:1.05; letter-spacing:-.03em; margin:0 0 1rem; }
+  h1 em, h2 em { font-style:normal; color:var(--accent); }
+  h2 { font-size:clamp(1.5rem,4vw,2.1rem); line-height:1.15; letter-spacing:-.02em; margin:0 0 .8rem; }
+  h3 { font:600 1rem var(--mono); margin:1.4rem 0 .4rem; }
+  .lede { font-size:1.15rem; color:var(--muted); max-width:44rem; margin:0; }
+  section { padding:2.5rem 0; border-top:1px solid var(--border); }
+  p { max-width:46rem; }
+  pre { background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:12px 14px; overflow-x:auto; font:.85rem/1.5 var(--mono); margin:.4rem 0 1.2rem; }
+  code { font:.88em var(--mono); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(15rem,1fr)); gap:12px; margin-top:1.2rem; }
+  .card { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:14px 16px; }
+  .card h3 { margin:0 0 .3rem; }
+  .card p { margin:0 0 .5rem; color:var(--muted); font-size:.93rem; }
+  .btn { display:inline-block; margin:1.4rem 8px 0 0; padding:10px 18px; border-radius:8px; background:var(--accent); color:var(--bg); font-weight:600; text-decoration:none; }
+  .btn.ghost { background:none; color:var(--fg); border:1px solid var(--border); }
+  .beta { display:inline-block; font:.72rem var(--mono); letter-spacing:.12em; text-transform:uppercase; color:var(--accent); border:1px solid var(--accent); border-radius:99px; padding:2px 10px; margin:0 0 1rem; }
+  .sub { color:var(--muted); font-size:.88rem; margin:.8rem 0 0; }
+  .shot { margin:1.2rem 0 0; border:1px solid var(--border); border-radius:12px; overflow:hidden; max-width:44rem; }
+  .shot img { display:block; width:100%; height:auto; }
+  table { border-collapse:collapse; width:100%; font-size:.9rem; margin:.6rem 0 1.2rem; }
+  th, td { text-align:left; vertical-align:top; padding:6px 10px; border-bottom:1px solid var(--border); }
+  th { font:600 .8rem var(--mono); color:var(--muted); }
+  td code { white-space:nowrap; }
+  ol.steps { padding-left:1.3rem; max-width:46rem; } ol.steps li { margin:.35rem 0; }
+  footer { padding:2rem 0 3rem; border-top:1px solid var(--border); color:var(--muted); font-size:.85rem; }
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <a class="brand" href="https://tetronos.github.io/"><img src="https://tetronos.github.io/images/icon.svg" alt="">tetronos</a>
+  <a href="#download">Download</a>
+  <a href="#setup">Set up</a>
+  <a href="#use">Use</a>
+  <a href="https://github.com/tetronos/tetron-raspberrypios">GitHub</a>
+  <button class="tbtn" id="theme" type="button" aria-label="Toggle light and dark theme">theme</button>
+</div></nav>
+
+<header class="wrap">
+  <span class="beta">Beta: Raspberry Pi 5, arm64</span>
+  <h1>TetronOS on a Raspberry Pi: plug it in, it joins your <em>mesh</em>.</h1>
+  <p class="lede">A card image of the TetronOS Server edition for the Raspberry Pi. Write your user, your Wi-Fi and a tetron invite into one text file on the card, plug the Pi in, and it comes up on your <a href="https://tetronos.github.io/tetron/">tetron</a> network. Then sign on from any of your machines and run the <a href="https://github.com/tetronos/tetron-wm">tetron-wm</a> desktop in your terminal. No screen, keyboard or mouse needed; with them, a setup screen asks for everything instead.</p>
+  <a class="btn" href="#download">Download the image</a><a class="btn ghost" href="#setup">How it works</a>
+</header>
+
+<section id="what"><div class="wrap">
+  <h2>The tetron suite on a <em>small, quiet</em> computer.</h2>
+  <p>A Pi on your shelf becomes a machine you reach from anywhere: an always-on node of your mesh, a place for files, scripts and services, a jump host into your home network. It runs the same packages as the x86 Server edition, from the same signed apt repository.</p>
+  <div class="grid">
+    <div class="card"><h3>tetron</h3><p>The encrypted peer-to-peer mesh. The Pi gets a stable address on your network and is reachable over it from your laptop, phone or servers, through NAT, without opening ports.</p></div>
+    <div class="card"><h3>tetron-wm and tetron-tui</h3><p>A desktop drawn in text, over ssh or on the Pi's own screen: windows, a taskbar, the app store, the mesh status.</p></div>
+    <div class="card"><h3>VTium console</h3><p>On a screen: a truecolor console with a mouse, the TetronOS login, no X11 and no Wayland. kmscon takes over when no screen is there.</p></div>
+    <div class="card"><h3>Raspberry Pi OS base</h3><p>Raspberry Pi OS Lite (Debian 13): the Pi's own kernel, firmware and boot loader, and the root file system grows to the whole card on the first boot.</p></div>
+  </div>
+</div></section>
+
+<section id="download"><div class="wrap">
+  <h2>Download</h2>
+  <p>One image, about 690 MB compressed, for a microSD card of 16 GB or more. Release notes, the SHA256 and earlier builds are on the <a href="https://github.com/tetronos/tetron-raspberrypios/releases">releases page</a>.</p>
+  <a class="btn" href="https://github.com/tetronos/tetron-raspberrypios/releases/latest">Latest release</a><a class="btn ghost" href="https://github.com/tetronos/tetron-raspberrypios">Source</a>
+  <p class="sub">Tested on a Raspberry Pi 5 over Wi-Fi without a screen, and in QEMU's arm64 machine. It is built for every 64-bit Pi that Raspberry Pi OS supports (Pi 3, 4, 400, 5, 500, Zero 2 W), but only the Pi 5 has been tested so far.</p>
+  <h3>Write it to the card</h3>
+  <p>Find the card with <code>lsblk</code> first: <code>dd</code> overwrites the whole device you name.</p>
+  <pre>sha256sum -c tetronos-rpi-server-*.img.xz.sha256
+xzcat tetronos-rpi-server-*.img.xz | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress</pre>
+  <p>Raspberry Pi Imager works too: "Use custom", then answer No to OS customisation (TetronOS has its own settings file, below).</p>
+</div></section>
+
+<section id="setup"><div class="wrap">
+  <h2>Two ways to set it up, on the <em>same image</em>.</h2>
+  <h3>Without a screen: <code>tetron-setup.txt</code></h3>
+  <p>Put the card back in your computer. Its boot partition (<code>bootfs</code>, readable from Linux, macOS and Windows) has a <code>tetron-setup.txt</code> with every setting commented out. Remove the <code>#</code> and fill in what you need:</p>
+  <pre>user=alice
+password=correct horse battery
+hostname=kitchen-pi
+timezone=Europe/Berlin
+wifi-country=DE
+wifi-ssid=HomeNetwork
+wifi-password=wifi password here
+invite=PASTE-THE-INVITE-KEY
+ssh-key=ssh-ed25519 AAAA... alice@laptop</pre>
+  <table>
+    <tr><th>Setting</th><th>What it does</th><th>Without it</th></tr>
+    <tr><td><code>user</code>, <code>password</code></td><td>Your user: sudo, and the tetron operator. <code>password-hash=</code> (from <code>openssl passwd -6</code>) keeps the plain password off the card.</td><td><code>tetronos</code> / <code>tetronos</code>, a new password at the first login</td></tr>
+    <tr><td><code>hostname</code></td><td>The Pi's name on the LAN and in <code>tetron status</code></td><td><code>tetron-XXXX</code>, from the serial number</td></tr>
+    <tr><td><code>keyboard</code>, <code>timezone</code>, <code>locale</code></td><td>Such as <code>de</code>, <code>Europe/Berlin</code>, <code>de_DE.UTF-8</code></td><td><code>us</code>, <code>UTC</code>, <code>en_US.UTF-8</code></td></tr>
+    <tr><td><code>wifi-country</code>, <code>wifi-ssid</code>, <code>wifi-password</code></td><td>WPA2/WPA3 personal Wi-Fi. The country is required for Wi-Fi; <code>wifi-hidden=yes</code> for a hidden network.</td><td>Ethernet</td></tr>
+    <tr><td><code>invite</code></td><td>A key from <code>tetron invite NETWORK create</code>; the Pi joins that network</td><td>Join later with <code>tetron join -</code></td></tr>
+    <tr><td><code>ssh-key</code>, <code>ssh-password</code></td><td>Public keys for your user (repeat the line); <code>ssh-password=no</code> allows keys only</td><td>ssh with a password</td></tr>
+  </table>
+  <p>On the first boot the file is applied and deleted, so no password stays on the card. What happened is written to <code>tetron-setup-report.txt</code> on the same partition, without secrets: if the Pi does not show up, put the card back in your computer and read it. One-setting files work too, for scripts: <code>tetron-user.txt</code> (<code>NAME:PASSWORD</code>), <code>tetron-hostname.txt</code>, <code>tetron-invite.txt</code>, <code>tetron-ssh-key.pub</code> and others; they win over the same line in <code>tetron-setup.txt</code>.</p>
+  <h3>With a screen and keyboard: the setup screen</h3>
+  <p>Leave <code>tetron-setup.txt</code> as it is and boot. A setup screen on the first console asks for the keyboard layout, language, your user and password, the name, the time zone, a Wi-Fi network from a scan, and the tetron invite. It joins, shows the Pi's tetron address, then the login. Arrow keys, Tab and Enter; the mouse is optional.</p>
+  <figure class="shot"><img src="images/setup-screen.png" alt="The last step of the TetronOS setup screen: the user, the Pi's name, its local and tetron addresses, and how to ssh to it" width="1280" height="800"></figure>
+</div></section>
+
+<section id="use"><div class="wrap">
+  <h2>Sign on over <em>tetron</em>.</h2>
+  <ol class="steps">
+    <li>Plug the Pi into power, and into Ethernet unless Wi-Fi is set. The first boot grows the file system and restarts once; about two minutes later the Pi is on your network.</li>
+    <li>On any machine of the same tetron network: <code>tetron status</code> lists the Pi by its name, with its address.</li>
+    <li>Sign on and start the desktop in your terminal:</li>
+  </ol>
+  <pre>ssh -t alice@10.77.0.42 tetron-wm</pre>
+  <p>Images and video in tetron-wm need a terminal with Kitty graphics (kitty, Ghostty, WezTerm, or tetron-wm itself); other terminals show text. On the same LAN, <code>ssh alice@kitchen-pi.local</code> works too.</p>
+  <h3>Good to know</h3>
+  <ul>
+    <li>Use the official Raspberry Pi power supply (5 V, 5 A for the Pi 5); a weaker one shows "Undervoltage detected" and can make the Pi unstable.</li>
+    <li>A screen connected after the Pi booted without one gets the kmscon console; VTium comes back with the next boot.</li>
+    <li>Later changes: <code>nmcli</code> for Wi-Fi, <code>tetron join -</code> for another network, <code>timedatectl</code> and <code>dpkg-reconfigure keyboard-configuration</code> for the rest. A <code>tetron-setup.txt</code> put on the card later is applied at the next boot.</li>
+    <li>Updates come with <code>sudo apt update &amp;&amp; sudo apt upgrade</code>, from Raspberry Pi OS and the TetronOS repository.</li>
+  </ul>
+  <p>The full walkthrough, with troubleshooting, is in the <a href="https://github.com/tetronos/tetron-raspberrypios/blob/main/docs/HOWTO_TetronOS_raspberrypi_flash_wifi_join_tetron_network.md">HOWTO</a>.</p>
+</div></section>
+
+<section id="more"><div class="wrap">
+  <h2>More TetronOS</h2>
+  <p>The x86 editions (Debian Server and Desktop, and the NixOS flavor) and the whole tetron suite are on <a href="https://tetronos.github.io/">tetronos.github.io</a>. This image is built by the scripts in <a href="https://github.com/tetronos/tetron-raspberrypios">tetron-raspberrypios</a>: Raspberry Pi OS Lite plus the TetronOS packages, with a QEMU boot test.</p>
+</div></section>
+
+<footer><div class="wrap">
+  TetronOS for Raspberry Pi, MIT licensed. Raspberry Pi is a trademark of Raspberry Pi Ltd; this project is not affiliated with or endorsed by Raspberry Pi Ltd. The image contains Raspberry Pi OS Lite, under the licences of its packages.
+</div></footer>
+<script>
+document.getElementById("theme").addEventListener("click",function(){var r=document.documentElement,d=r.getAttribute("data-theme")==="dark"?"light":"dark";r.setAttribute("data-theme",d);try{localStorage.setItem("theme",d)}catch(e){}});
+</script>
+</body>
+</html>

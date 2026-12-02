@@ -98,10 +98,10 @@ On any node of the same tetron network:
 tetron status
 ```
 
-The Pi shows as `member` with its name and address (for example `kitchen-pi  10.77.0.113  direct`). Then:
+The Pi shows as `member` with its name and address (for example `kitchen-pi  10.77.0.42  direct`). Then:
 
 ```
-ssh alice@10.77.0.113
+ssh alice@10.77.0.42
 ```
 
 On the same LAN, `ssh alice@kitchen-pi.local` works too.
@@ -109,7 +109,7 @@ On the same LAN, `ssh alice@kitchen-pi.local` works too.
 ## 6. Run tetron-wm remotely
 
 ```
-ssh -t alice@10.77.0.113 tetron-wm
+ssh -t alice@10.77.0.42 tetron-wm
 ```
 
 tetron-wm runs in the ssh terminal. Images and video need a local terminal with Kitty graphics (kitty, Ghostty, WezTerm, tetron-wm itself); otherwise text cells are used. With a screen on the Pi: log in on tty1 and run `tetron-wm` there; the mouse works.
