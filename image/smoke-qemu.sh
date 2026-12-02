@@ -181,7 +181,8 @@ check() { # NAME COMMAND: run COMMAND (sh) in the VM as root
 check "tetron daemon active" 'systemctl is-active tetron.service'
 check "tetron answers" 'tetron status'
 check "firstboot ran" 'test -f /var/lib/tetronos/firstboot.done'
-check "firstboot set the operator ($u)" "journalctl -u tetronos-firstboot -o cat | grep -q \"operator: $u\""
+# tetron keeps the operator by uid; the setup screen renames uid 1000 after firstboot ran.
+check "operator is uid 1000 ($u)" 'grep -q "^operator_uid = 1000\$" /etc/tetron/settings.toml && journalctl -u tetronos-firstboot -o cat | grep -q "^operator: "'
 check "ssh active" 'systemctl is-active ssh.service'
 check "user $u, uid 1000, bash" "getent passwd $u | grep -q \"^$u:x:1000:1000:[^:]*:/home/$u:/bin/bash\\\$\""
 check "$u in sudo group" "id -nG $u | grep -qw sudo"
