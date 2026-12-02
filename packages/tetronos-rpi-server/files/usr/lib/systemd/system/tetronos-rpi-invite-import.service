@@ -1,0 +1,12 @@
+[Unit]
+Description=TetronOS: take a tetron invite from the boot partition
+ConditionPathExists=/boot/firmware/tetron-invite.txt
+RequiresMountsFor=/boot/firmware
+Before=tetronos-firstboot.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/tetronos/rpi-invite-import
+
+[Install]
+WantedBy=multi-user.target

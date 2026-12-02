@@ -1,0 +1,5 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+	systemctl enable tetronos-rpi-invite-import.service >/dev/null 2>&1 || true
+fi

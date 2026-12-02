@@ -1,0 +1,14 @@
+#!/bin/sh
+# Raspberry Pi: a tetron invite key saved on the boot partition (FAT, writable from any computer
+# before the first boot) as tetron-invite.txt becomes the pending invite that tetronos-firstboot
+# joins. The file is removed from the boot partition either way, so the key is not left there.
+set -eu
+src=/boot/firmware/tetron-invite.txt
+[ -f "$src" ] || exit 0
+mkdir -p /etc/tetron
+key=$(tr -d '\r' < "$src" | sed -n '/[^[:space:]]/{s/^[[:space:]]*//;s/[[:space:]]*$//;p;q}')
+rm -f "$src"
+[ -n "$key" ] || { echo "tetron-invite.txt was empty"; exit 0; }
+umask 077
+printf '%s\n' "$key" > /etc/tetron/pending-invite
+echo "invite: taken from the boot partition"

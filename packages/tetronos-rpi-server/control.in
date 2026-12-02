@@ -1,0 +1,30 @@
+Package: tetronos-rpi-server
+Version: @VERSION@
+Architecture: all
+Maintainer: TetronOS <noreply@tetron.invalid>
+Depends: tetron (>= 0.15.3), tetron-tui (>= 0.15), tetron-wm (>= 0.15),
+ tetronos-branding (>= 0.15.0-1), tetronos-branding (<< 0.16),
+ tetronos-firstboot (>= 0.15.0-2), tetronos-firstboot (<< 0.16),
+ tetronos-base-config (>= 0.15.0-7), tetronos-base-config (<< 0.16),
+ tetronos-apt-source (>= 0.15.0-2), tetronos-apt-source (<< 0.16),
+ tetronos-nerd-font-symbols (>= 0.15.0-1), tetronos-nerd-font-symbols (<< 0.16),
+ tetronos-console (>= 0.15.0-3), tetronos-console (<< 0.16),
+ tetronos-storage (>= 0.15.0-1), tetronos-storage (<< 0.16),
+ network-manager, curl, iputils-ping, kmscon (>= 10), libpam-systemd, dbus-user-session,
+ fonts-dejavu-core, openssh-server, python3, python3-apt, cloud-init
+Provides: tetronos-core (= 0.15.0-17), tetronos-server (= 0.15.0-8)
+Conflicts: tetronos-core, tetronos-server, tetronos-install
+Section: metapackages
+Priority: optional
+Homepage: https://github.com/tetronos/tetron-os
+Description: TetronOS Server edition for the Raspberry Pi
+ The packages of the TetronOS Server edition on Raspberry Pi OS: tetron,
+ tetron-tui, tetron-wm, the VTium console with kmscon as fallback, ssh and
+ the TetronOS configuration. Differences from tetronos-server: no
+ tetronos-install (the Pi runs from the card it was flashed to) and no x86
+ Wi-Fi firmware (Raspberry Pi OS carries the Pi's own). It provides
+ tetronos-core and tetronos-server so packages that need them install.
+ .
+ Also: no default cloud-init user (the image ships the tetron user), and a
+ tetron invite placed on the boot partition as tetron-invite.txt is joined
+ on the first boot.

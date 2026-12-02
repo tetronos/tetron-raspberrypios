@@ -1,0 +1,146 @@
+#!/bin/sh
+# Build the TetronOS Raspberry Pi image: Raspberry Pi OS Lite arm64 (image/base.conf) with the
+# TetronOS Server edition installed in a chroot. The arm64 programs in the chroot run through QEMU
+# user emulation (binfmt with the F flag, package qemu-user-static), so this runs on an x86 host.
+#
+# Run as root (sudo), from anywhere: sudo image/build-image.sh
+# Needs, from packages/: cache/debs/ with the arm64 kmscon and vtium debs
+# (packages/build-source-arm64.sh) and tetronos-rpi-server (packages/build-meta.sh). Everything
+# else comes from Raspberry Pi OS's and the tetronos apt repositories (network needed).
+#
+# Output: out/tetronos-rpi-server-YYYYMMDD-arm64.img.xz and .sha256, owned by the calling user.
+# Env: GROW_MB (default 1536) extra MB for the root file system before installing (the Pi grows
+# it to the whole card on its first boot anyway), KEEP_IMG=1 also keeps the uncompressed .img.
+set -eu
+[ "$(id -u)" = 0 ] || { echo "run as root: sudo $0" >&2; exit 1; }
+root=$(cd "$(dirname "$0")/.." && pwd)
+. "$root/image/base.conf"
+grow=${GROW_MB:-1536}
+debs=$root/cache/debs
+work=$root/work
+out=$root/out
+date=$(date +%Y%m%d)
+name=tetronos-rpi-server-$date-arm64
+img=$work/$name.img
+mnt=$work/root
+owner=${SUDO_UID:-0}:${SUDO_GID:-0}
+
+say() { printf '== %s\n' "$*"; }
+die() { printf 'build-image: %s\n' "$*" >&2; exit 1; }
+
+# The local debs this image needs.
+need() { set -- "$debs"/$1; [ -f "$1" ] || die "missing $debs/$1 (see packages/)"; echo "$1"; }
+local_debs="$(need 'kmscon_*_arm64.deb') $(need 'vtium_*_arm64.deb') $(need 'tetronos-rpi-server_*_all.deb')"
+[ -e /proc/sys/fs/binfmt_misc/qemu-aarch64 ] || die "no qemu-aarch64 binfmt (apt install qemu-user-static)"
+
+base=$root/cache/base/$(basename "$BASE_URL")
+if [ ! -f "$base" ]; then
+	say "download $(basename "$BASE_URL")"
+	mkdir -p "${base%/*}"
+	curl -fsSL -o "$base.part" "$BASE_URL"
+	mv "$base.part" "$base"
+fi
+echo "$BASE_SHA256  $base" | sha256sum -c --quiet - || die "base image checksum mismatch"
+
+loop=
+cleanup() {
+	set +e
+	for m in boot/firmware run sys/firmware/efi/efivars sys proc dev/pts dev; do
+		mountpoint -q "$mnt/$m" && umount -l "$mnt/$m"
+	done
+	mountpoint -q "$mnt" && umount -l "$mnt"
+	[ -n "$loop" ] && losetup -d "$loop"
+}
+trap cleanup EXIT INT TERM
+
+say "unpack base"
+mkdir -p "$work" "$out"
+rm -f "$img"
+xz -dc "$base" > "$img"
+
+say "grow root by $grow MB"
+truncate -s +"${grow}M" "$img"
+# Partition 2 (root) is last: extend it to the end of the image.
+echo ', +' | sfdisk -q -N 2 "$img"
+loop=$(losetup -fP --show "$img")
+e2fsck -fy "${loop}p2" >/dev/null || [ $? -le 1 ] || die "fsck of the root file system failed"
+resize2fs "${loop}p2" >/dev/null
+
+say "mount"
+mkdir -p "$mnt"
+mount "${loop}p2" "$mnt"
+mount "${loop}p1" "$mnt/boot/firmware"
+for m in dev dev/pts proc sys run; do mount --bind "/$m" "$mnt/$m"; done
+chr() { chroot "$mnt" "$@"; }
+# No service starts inside the chroot; DNS from the host while building.
+printf '#!/bin/sh\nexit 101\n' > "$mnt/usr/sbin/policy-rc.d"
+chmod 755 "$mnt/usr/sbin/policy-rc.d"
+cp "$mnt/etc/resolv.conf" "$work/resolv.conf.base"
+cp -L /etc/resolv.conf "$mnt/etc/resolv.conf"
+
+say "tetronos apt repository"
+curl -fsSL -o "$mnt/usr/share/keyrings/tetronos-archive-keyring.gpg" https://tetronos.github.io/apt/tetronos-archive-keyring.gpg
+curl -fsSL -o "$mnt/etc/apt/sources.list.d/tetronos.sources" https://tetronos.github.io/apt/tetronos.sources
+grep -q 'tetronos-archive-keyring.gpg' "$mnt/etc/apt/sources.list.d/tetronos.sources" || die "unexpected tetronos.sources"
+
+say "install TetronOS Server"
+mkdir -p "$mnt/tmp/tetronos-debs"
+for d in $local_debs; do cp "$d" "$mnt/tmp/tetronos-debs/"; done
+chr env DEBIAN_FRONTEND=noninteractive apt-get -q update
+# tetronos-apt-source installs the same two files apt was just given (the lists are fetched
+# already): remove them so the package owns them.
+rm -f "$mnt/usr/share/keyrings/tetronos-archive-keyring.gpg" "$mnt/etc/apt/sources.list.d/tetronos.sources"
+chr sh -c 'cd /tmp/tetronos-debs && DEBIAN_FRONTEND=noninteractive apt-get -q -y --no-install-recommends \
+	-o Dpkg::Options::=--force-confnew install ./*.deb tetronos-apt-source tetron-catalog-data'
+rm -rf "$mnt/tmp/tetronos-debs"
+chr dpkg -s tetronos-apt-source >/dev/null || die "tetronos-apt-source not installed"
+
+say "services"
+# As the x86 image's hook: packages do not enable their units, the image does.
+chr systemctl enable tetron.service tetronos-firstboot.service tetronos-rpi-invite-import.service ssh.service
+# The user is set below, so Raspberry Pi OS's first-boot user dialog is not needed.
+chr systemctl disable userconfig.service
+chr systemctl is-enabled vtium@tty1.service >/dev/null || die "vtium@tty1 not enabled by tetronos-console"
+
+say "user tetron (password tetron, to be changed at the first login)"
+first=$(chr getent passwd 1000 | cut -d: -f1)
+[ "$first" = pi ] || die "uid 1000 is '$first', expected pi"
+chr usermod -l tetron pi
+chr usermod -m -d /home/tetron tetron
+chr groupmod -n tetron pi
+sed -i 's/^pi:/tetron:/' "$mnt/etc/subuid" "$mnt/etc/subgid"
+chr usermod -s /bin/bash tetron
+echo 'tetron:tetron' | chr chpasswd
+chr chage -d 0 tetron
+chr passwd -l root >/dev/null
+
+say "hostname tetron"
+echo tetron > "$mnt/etc/hostname"
+sed -i 's/\braspberrypi\b/tetron/g' "$mnt/etc/hosts"
+grep -q '127.0.1.1' "$mnt/etc/hosts" || echo '127.0.1.1	tetron' >> "$mnt/etc/hosts"
+
+say "first boot work done now"
+chr ldconfig
+chr journalctl --update-catalog >/dev/null 2>&1 || true
+
+say "clean up"
+chr apt-get -q clean
+rm -rf "$mnt"/var/lib/apt/lists/*_Packages* "$mnt"/var/lib/apt/lists/*_Sources* "$mnt"/var/lib/apt/lists/*_Translation*
+rm -f "$mnt/usr/sbin/policy-rc.d"
+cp "$work/resolv.conf.base" "$mnt/etc/resolv.conf"
+rm -f "$mnt"/etc/ssh/ssh_host_* "$mnt/etc/tetron/secret_key"
+[ "$(cat "$mnt/etc/machine-id")" = uninitialized ] || echo uninitialized > "$mnt/etc/machine-id"
+find "$mnt/var/log" -type f -exec truncate -s 0 {} +
+# Version stamp for support questions.
+{ echo "TetronOS Raspberry Pi image $name"; echo "base: $(basename "$BASE_URL")"; } > "$mnt/etc/tetronos-rpi-release"
+cleanup
+loop=
+trap - EXIT INT TERM
+
+say "compress"
+xz -T0 -6 -f -k "$img"
+(cd "$work" && sha256sum "$name.img.xz") > "$out/$name.img.xz.sha256"
+mv "$img.xz" "$out/"
+if [ "${KEEP_IMG:-}" = 1 ]; then mv "$img" "$out/"; else rm -f "$img"; fi
+chown "$owner" "$out"/"$name".*
+ls -l "$out"/"$name".*
