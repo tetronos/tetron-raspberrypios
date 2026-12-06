@@ -1,8 +1,8 @@
 #!/bin/sh
-# TetronOS Raspberry Pi setup screen, on tty1 until setup is done (tetronos-rpi-setup-screen
+# TetronOS Raspberry Pi setup screen, on tty3 until setup is done (tetronos-rpi-setup-screen
 # .service): keyboard, language, user and password, hostname, time zone, network, tetron invite.
 # Applies with the same code as the boot partition files (rpi-setup-lib.sh), joins the tetron
-# network, then marks setup done and starts the VTium login on tty1.
+# network, then marks setup done and starts the VTium login on tty3.
 # Keys: arrows, Tab, Enter; Esc goes back one step. The mouse is not needed.
 set -u
 . /usr/lib/tetronos/rpi-setup-lib.sh
@@ -31,7 +31,7 @@ said() { printf %s "$msgs" | tail -n "${1:-1}"; msgs=; }
 finish() {
 	: > "$setup_done"
 	clear
-	systemctl --no-block start vtium@tty1.service
+	systemctl --no-block start vtium@tty3.service
 	exit 0
 }
 
@@ -68,7 +68,7 @@ while :; do
 		fi
 		# shellcheck disable=SC2086
 		if set_keyboard $kb; then
-			setupcon -k --force </dev/tty1 >/dev/null 2>&1
+			setupcon -k --force </dev/tty3 >/dev/null 2>&1
 			step=locale
 		else msg "$(said)" 8; fi ;;
 	locale)

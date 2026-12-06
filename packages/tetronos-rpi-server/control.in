@@ -8,7 +8,7 @@ Depends: tetron (>= 0.15.3), tetron-tui (>= 0.15), tetron-wm (>= 0.15),
  tetronos-base-config (>= 0.15.0-7), tetronos-base-config (<< 0.16),
  tetronos-apt-source (>= 0.15.0-2), tetronos-apt-source (<< 0.16),
  tetronos-nerd-font-symbols (>= 0.15.0-1), tetronos-nerd-font-symbols (<< 0.16),
- tetronos-console (>= 0.15.0-3), tetronos-console (<< 0.16),
+ tetronos-console (>= 0.15.0-6), tetronos-console (<< 0.16),
  tetronos-storage (>= 0.15.0-1), tetronos-storage (<< 0.16),
  network-manager, curl, iputils-ping, kmscon (>= 10), libpam-systemd, dbus-user-session,
  fonts-dejavu-core, openssh-server, python3, python3-apt, cloud-init,
@@ -32,4 +32,4 @@ Description: TetronOS Server edition for the Raspberry Pi
  wait-online would delay every boot by 2 minutes), first boot settings
  from the boot partition (tetron-setup.txt or separate files: user,
  hostname, keyboard, time zone, locale, Wi-Fi, ssh keys, tetron invite)
- and, when no user was set there, a setup screen on tty1.
+ and, when no user was set there, a setup screen on tty3 (tty1 is a plain login for rescue).

@@ -1,7 +1,8 @@
 #!/bin/sh
 # Smoke test of a built image without a Raspberry Pi: boots a copy in QEMU's arm64 "virt" machine
 # (full system emulation, TCG) and checks TetronOS over ssh: the system comes up, tetron answers,
-# firstboot made tetronos the operator, VTium runs on tty1 (on QEMU's virtio GPU), ssh listens,
+# firstboot made tetronos the operator, VTium runs on tty3 (on QEMU's virtio GPU) with the rescue
+# login on tty1 and the screen on tty3, ssh listens,
 # the user must change the password.
 #
 # The copy gets Debian's generic arm64 kernel (linux-image-arm64), since the Raspberry Pi kernel
@@ -19,7 +20,7 @@
 #      USERCONF=NAME:PASSWORD goes to tetron-user.txt; the test logs in with it over ssh.
 #      SETUP=FILE goes to tetron-setup.txt; its user/password/hostname/keyboard/timezone/locale/
 #        wifi/ssh-password settings are checked (ssh-password=no: password login must fail).
-#      WIZARD=NAME:PASSWORD: no user file; the test types into the setup screen on tty1 (QEMU
+#      WIZARD=NAME:PASSWORD: no user file; the test types into the setup screen on tty3 (QEMU
 #        sendkey) with keyboard us, NAME and PASSWORD, and the INVITE; screenshots wiz-*.ppm.
 set -eu
 [ "$(id -u)" = 0 ] || { echo "run as root: sudo $0 IMAGE" >&2; exit 1; }
@@ -122,7 +123,7 @@ elif [ -n "${SETUP:-}" ]; then u=$(setting user) pw=$(setting password) host=$(s
 fi
 fail=0
 if [ -n "${WIZARD:-}" ]; then
-	# Type into the setup screen on tty1, as someone at the Pi would.
+	# Type into the setup screen on tty3, as someone at the Pi would (the screen shows tty3).
 	mon() { printf '%s\n' "$*" | socat - UNIX-CONNECT:"$work/monitor.sock" >/dev/null 2>&1; }
 	# Slow and held, to be safe under emulation load.
 	key() { mon "sendkey $1 150"; sleep 0.6; }
@@ -156,7 +157,7 @@ if [ -n "${WIZARD:-}" ]; then
 	until s 'systemctl is-active -q tetronos-rpi-setup-screen' || [ $i -ge 30 ]; do i=$((i + 1)); sleep 5; done
 	check() { what=$1; shift; if r=$(s "sudo sh -c '$*'" 2>&1); then printf 'ok    %s\n' "$what"
 		else printf 'FAIL  %s: %s\n' "$what" "$(echo "$r" | tail -3 | tr '\n' ' ')"; fail=1; fi; }
-	check "setup screen on tty1, VTium waits" 'systemctl is-active tetronos-rpi-setup-screen && ! systemctl is-active -q vtium@tty1.service'
+	check "setup screen on tty3 and shown, VTium waits" 'systemctl is-active tetronos-rpi-setup-screen && ! systemctl is-active -q vtium@tty3.service && test "$(cat /sys/class/tty/tty0/active)" = tty3'
 	dlg welcome yesno && key ret &&
 	dlg keyboard menu && key ret &&
 	dlg locale menu && key ret &&
@@ -201,10 +202,13 @@ fi
 check "ssh key from the boot partition for $u" "grep -q ssh-ed25519 /home/$u/.ssh/authorized_keys && ! test -e /boot/firmware/tetron-ssh-key.pub"
 check "network-config applied (netplan, NetworkManager)" 'ls /etc/netplan/*.yaml && grep -q "e\*" /etc/netplan/*.yaml'
 if [ -n "${USERCONF:-}${SETUP:-}${WIZARD:-}" ]; then
-	check "VTium on tty1, setup screen gone" 'systemctl is-active vtium@tty1.service && ! systemctl is-active -q tetronos-rpi-setup-screen'
+	check "VTium on tty3, setup screen gone" 'systemctl is-active vtium@tty3.service && ! systemctl is-active -q tetronos-rpi-setup-screen'
 else
-	check "setup screen on tty1 (no user set), VTium waits" 'systemctl is-active tetronos-rpi-setup-screen && ! systemctl is-active -q vtium@tty1.service'
+	check "setup screen on tty3 (no user set), VTium waits" 'systemctl is-active tetronos-rpi-setup-screen && ! systemctl is-active -q vtium@tty3.service'
 fi
+check "screen shows tty3" 'test "$(cat /sys/class/tty/tty0/active)" = tty3'
+check "tty1 is the rescue login (getty), never VTium" 'systemctl is-active getty@tty1.service && ! systemctl is-active -q vtium@tty1.service'
+check "F4 and F5 start VTium" 'test "$(readlink /etc/systemd/system/autovt@tty4.service)" = /usr/lib/systemd/system/vtium@.service && test "$(readlink /etc/systemd/system/autovt@tty5.service)" = /usr/lib/systemd/system/vtium@.service'
 check "userconfig disabled" '! systemctl is-enabled -q userconfig.service'
 check "no Raspberry Pi OS new-user ssh banner" '! test -e /etc/ssh/sshd_config.d/rename_user.conf'
 check "tetron-wm runs" 'tetron-wm --version'
@@ -257,9 +261,9 @@ if [ -n "${INVITE:-}" ]; then
 		-o ConnectTimeout=20 -o BatchMode=yes "smoke@$mip" true; then echo "ok    ssh over the tetron network ($mip)"
 	else echo "FAIL  ssh over the tetron network (${mip:-no mesh address})"; fail=1; fi
 fi
-# A screenshot of tty1 (VTium), for a look.
-printf 'screendump %s\n' "$work/tty1.ppm" | socat - UNIX-CONNECT:"$work/monitor.sock" >/dev/null 2>&1 || true
-[ -f "$work/tty1.ppm" ] && echo "screen: $work/tty1.ppm"
+# A screenshot of tty3 (VTium), for a look.
+printf 'screendump %s\n' "$work/tty3.ppm" | socat - UNIX-CONNECT:"$work/monitor.sock" >/dev/null 2>&1 || true
+[ -f "$work/tty3.ppm" ] && echo "screen: $work/tty3.ppm"
 if [ "${KEEP:-}" = 1 ]; then
 	echo "VM kept: ssh -i $work/key -p $port smoke@127.0.0.1 ; stop: kill \$(cat $work/qemu.pid)"
 fi

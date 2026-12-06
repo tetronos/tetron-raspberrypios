@@ -88,7 +88,7 @@ Insert the card, plug in Ethernet unless Wi-Fi is set, then power. The first boo
 
 - With `tetron-setup.txt` setting a user: about two minutes later the Pi is on your tetron network. A screen, if connected, shows the TetronOS login (VTium).
 - Without a user setting, with a screen and keyboard: the setup screen asks for keyboard, language, user and password, name, time zone, Wi-Fi (from a scan) and the tetron invite, joins, shows the Pi's tetron address, then the login. Arrow keys, Tab, Enter; Esc goes back.
-- Without a user setting and without a screen: log in over ssh as `tetronos`, password `tetronos` (a new password is required). The setup screen waits on tty1 until a screen is connected.
+- Without a user setting and without a screen: log in over ssh as `tetronos`, password `tetronos` (a new password is required). The setup screen waits on tty3 until a screen is connected. On a screen, Ctrl+Alt+F3 is the tetron console (the setup screen, then the VTium login), Ctrl+Alt+F1 a plain login for rescue, and Ctrl+Alt+F4 and F5 more VTium logins, as on TetronOS for PCs.
 
 ## 5. Find it and sign on over tetron
 
@@ -112,7 +112,7 @@ On the same LAN, `ssh alice@kitchen-pi.local` works too.
 ssh -t alice@10.77.0.42 tetron-wm
 ```
 
-tetron-wm runs in the ssh terminal. Images and video need a local terminal with Kitty graphics (kitty, Ghostty, WezTerm, tetron-wm itself); otherwise text cells are used. With a screen on the Pi: log in on tty1 and run `tetron-wm` there; the mouse works.
+tetron-wm runs in the ssh terminal. Images and video need a local terminal with Kitty graphics (kitty, Ghostty, WezTerm, tetron-wm itself); otherwise text cells are used. With a screen on the Pi: log in on the tetron console (Ctrl+Alt+F3, shown at boot) and run `tetron-wm` there; the mouse works.
 
 ## Later changes
 

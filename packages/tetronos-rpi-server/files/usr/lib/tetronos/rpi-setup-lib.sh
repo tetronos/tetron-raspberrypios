@@ -1,5 +1,5 @@
 # TetronOS Raspberry Pi setup: the settings both the boot partition files (rpi-bootfs-setup) and
-# the setup screen on tty1 (rpi-setup-screen) apply. POSIX sh, sourced; run as root.
+# the setup screen on tty3 (rpi-setup-screen) apply. POSIX sh, sourced; run as root.
 # Each set_* returns non-zero and says why when a value is not usable, and changes nothing then.
 # say() prints one line; callers may redefine it (the boot setup also writes a report).
 # Secrets (passwords, invite, Wi-Fi password) are never printed.

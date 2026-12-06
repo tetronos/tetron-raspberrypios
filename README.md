@@ -14,7 +14,7 @@ The x86 TetronOS (live ISO and installer) is built in [tetron-os](https://github
 |---|---|---|
 | Base | Debian 13, live ISO | Raspberry Pi OS Lite arm64 (Debian 13 based), Raspberry Pi kernel and firmware |
 | Install | boot the ISO, run the installer | flash the image to a card, boot |
-| First user | made by the installer | from `tetron-setup.txt` on the boot partition or the setup screen on tty1; otherwise `tetronos` / `tetronos`, changed at the first login (`tetron` is the daemon's group) |
+| First user | made by the installer | from `tetron-setup.txt` on the boot partition or the setup screen on tty3; otherwise `tetronos` / `tetronos`, changed at the first login (`tetron` is the daemon's group) |
 | ssh | on | on; `ssh-password=no` in `tetron-setup.txt` for keys only |
 | Meta package | `tetronos-server` | `tetronos-rpi-server`: the same set without `tetronos-install` and the x86 Wi-Fi firmware; it provides `tetronos-core` and `tetronos-server`, so packages that depend on them install |
 | Join a mesh at first boot | invite given to the installer | `invite=` in `tetron-setup.txt`, or typed into the setup screen |
@@ -27,7 +27,7 @@ Full steps: [docs/HOWTO_TetronOS_raspberrypi_flash_wifi_join_tetron_network.md](
 
 1. Write `tetronos-rpi-server-YYYYMMDD-HHMM-REV-arm64.img.xz` to a microSD card (16 GB or more) with `xzcat IMAGE.img.xz | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress` (check `/dev/sdX` with `lsblk` first), or Raspberry Pi Imager ("Use custom", no OS customisation).
 2. Without a screen: fill in `tetron-setup.txt` on the card's boot partition (user and password, hostname, keyboard, time zone, locale, Wi-Fi, tetron invite, ssh keys). Applied on the first boot, then deleted; the result is in `tetron-setup-report.txt` there.
-3. With a screen and keyboard: just boot; when no user was set, a setup screen on tty1 asks for the same and joins.
+3. With a screen and keyboard: just boot; when no user was set, a setup screen on tty3 (the screen shows it; Ctrl+Alt+F1 is a plain login for rescue) asks for the same and joins.
 4. Boot. Defaults: keyboard `us`, time zone `UTC`, locale `en_US.UTF-8`, hostname `tetron-XXXX`, ssh on, user `tetronos` / `tetronos` (new password at first login) when none was set.
 5. On another node: `tetron status` shows the Pi; `ssh -t USER@ADDRESS tetron-wm`.
 
