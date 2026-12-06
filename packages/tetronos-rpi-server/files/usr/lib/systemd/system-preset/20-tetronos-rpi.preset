@@ -6,3 +6,6 @@ disable systemd-networkd.service
 disable systemd-networkd.socket
 disable systemd-networkd-wait-online.service
 disable systemd-network-generator.service
+# Raspberry Pi OS's first-boot user dialog: the image sets the user and the build disables the unit,
+# but the presets would enable it again; it runs on tty8 and takes the screen from the setup screen on tty3.
+disable userconfig.service
