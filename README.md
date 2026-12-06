@@ -31,6 +31,18 @@ Full steps: [docs/HOWTO_TetronOS_raspberrypi_flash_wifi_join_tetron_network.md](
 4. Boot. Defaults: keyboard `us`, time zone `UTC`, locale `en_US.UTF-8`, hostname `tetron-XXXX`, ssh on, user `tetronos` / `tetronos` (new password at first login) when none was set.
 5. On another node: `tetron status` shows the Pi; `ssh -t USER@ADDRESS tetron-wm`.
 
+## Default logins
+
+The user, password and host name each TetronOS flavor starts with. Change a default password on any machine others can reach.
+
+| Flavor | User | Password | Host name | Note |
+|---|---|---|---|---|
+| TetronOS live ISO (Debian: Server and Desktop) | `tetronos` | `live` | `tetronos` | ssh takes passwords only after the live password is changed |
+| TetronOS installed (Debian) | the user you make in the installer | the one you set | `tetronos-XXXX` (four random hex digits), or the one you set | no default user or password |
+| TetronOS NixOS live ISO | `tetronos` | `tetronos` | `tetron-nixos` | ssh with the password is on |
+| TetronOS NixOS installed | `user.name` in install.json | `user.hashedPassword` in install.json | `hostname` in install.json | no default user or password |
+| TetronOS for Raspberry Pi | `tetronos`, unless `tetron-setup.txt` or the setup screen set another | `tetronos`, a new one is required at the first login | `tetron-XXXX`, from the serial number | ssh is on |
+
 ## Build the image
 
 On an x86_64 Debian or Ubuntu machine with Docker and sudo:
