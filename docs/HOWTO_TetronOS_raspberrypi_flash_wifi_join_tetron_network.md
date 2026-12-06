@@ -60,7 +60,7 @@ ssh-password=no
 | Setting | Meaning | Default |
 |---|---|---|
 | `user`, `password` | Your user: sudo, tetron operator. `password-hash=` instead of `password=` keeps the plain password off the card: `openssl passwd -6` | `tetronos` / `tetronos`, new password required at first login |
-| `hostname` | Name on the network and in `tetron status` | `tetron-XXXX` (from the serial number) |
+| `hostname` | Name on the network and in `tetron status` | `tetronos-XXXX` (from the serial number) |
 | `keyboard` | Layout and optional variant: `de`, `fr`, `us dvorak` | `us` |
 | `timezone` | Such as `Europe/Berlin` | `UTC` |
 | `locale` | Language and formats, such as `de_DE.UTF-8` | `en_US.UTF-8` |

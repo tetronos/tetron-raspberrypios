@@ -95,14 +95,14 @@ xzcat tetronos-rpi-server-*.img.xz | sudo dd of=/dev/sdX bs=4M conv=fsync status
 
 <section id="logins"><div class="wrap">
   <h2>Default logins, every flavor.</h2>
-  <p class="lede">The user, password and host name each TetronOS flavor starts with. Change a default password on any machine others can reach.</p>
+  <p class="lede">Every TetronOS flavor starts with the same login: user <code>tetronos</code>, password <code>tetronos</code>. Change it on any machine others can reach.</p>
   <table>
     <tr><th>Flavor</th><th>User</th><th>Password</th><th>Host name</th><th>Note</th></tr>
-    <tr><td>TetronOS live ISO (Debian: Server and Desktop)</td><td><code>tetronos</code></td><td><code>live</code></td><td><code>tetronos</code></td><td>ssh takes passwords only after the live password is changed</td></tr>
+    <tr><td>TetronOS live ISO (Debian: Server and Desktop)</td><td><code>tetronos</code></td><td><code>tetronos</code></td><td><code>tetronos</code></td><td>ssh takes passwords only after the default password is changed</td></tr>
     <tr><td>TetronOS installed (Debian)</td><td>the user you make in the installer</td><td>the one you set</td><td><code>tetronos-XXXX</code> (four random hex digits), or the one you set</td><td>no default user or password</td></tr>
-    <tr><td>TetronOS NixOS live ISO</td><td><code>tetronos</code></td><td><code>tetronos</code></td><td><code>tetron-nixos</code></td><td>ssh with the password is on</td></tr>
+    <tr><td>TetronOS NixOS live ISO</td><td><code>tetronos</code></td><td><code>tetronos</code></td><td><code>tetronos</code></td><td>ssh takes passwords only after the default password is changed</td></tr>
     <tr><td>TetronOS NixOS installed</td><td><code>user.name</code> in install.json</td><td><code>user.hashedPassword</code> in install.json</td><td><code>hostname</code> in install.json</td><td>no default user or password</td></tr>
-    <tr><td>TetronOS for Raspberry Pi</td><td><code>tetronos</code>, unless <code>tetron-setup.txt</code> or the setup screen set another</td><td><code>tetronos</code>, a new one is required at the first login</td><td><code>tetron-XXXX</code>, from the serial number</td><td>ssh is on</td></tr>
+    <tr><td>TetronOS for Raspberry Pi</td><td><code>tetronos</code>, unless <code>tetron-setup.txt</code> or the setup screen set another</td><td><code>tetronos</code>, a new one is required at the first login</td><td><code>tetronos-XXXX</code>, from the serial number</td><td>ssh is on (the only way in without a screen)</td></tr>
   </table>
 </div></section>
 
@@ -122,7 +122,7 @@ ssh-key=ssh-ed25519 AAAA... alice@laptop</pre>
   <table>
     <tr><th>Setting</th><th>What it does</th><th>Without it</th></tr>
     <tr><td><code>user</code>, <code>password</code></td><td>Your user: sudo, and the tetron operator. <code>password-hash=</code> (from <code>openssl passwd -6</code>) keeps the plain password off the card.</td><td><code>tetronos</code> / <code>tetronos</code>, a new password at the first login</td></tr>
-    <tr><td><code>hostname</code></td><td>The Pi's name on the LAN and in <code>tetron status</code></td><td><code>tetron-XXXX</code>, from the serial number</td></tr>
+    <tr><td><code>hostname</code></td><td>The Pi's name on the LAN and in <code>tetron status</code></td><td><code>tetronos-XXXX</code>, from the serial number</td></tr>
     <tr><td><code>keyboard</code>, <code>timezone</code>, <code>locale</code></td><td>Such as <code>de</code>, <code>Europe/Berlin</code>, <code>de_DE.UTF-8</code></td><td><code>us</code>, <code>UTC</code>, <code>en_US.UTF-8</code></td></tr>
     <tr><td><code>wifi-country</code>, <code>wifi-ssid</code>, <code>wifi-password</code></td><td>WPA2/WPA3 personal Wi-Fi. The country is required for Wi-Fi; <code>wifi-hidden=yes</code> for a hidden network.</td><td>Ethernet</td></tr>
     <tr><td><code>invite</code></td><td>A key from <code>tetron invite NETWORK create</code>; the Pi joins that network</td><td>Join later with <code>tetron join -</code></td></tr>

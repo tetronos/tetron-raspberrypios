@@ -145,10 +145,10 @@ chr passwd -l root >/dev/null
 rm -f "$mnt/etc/ssh/sshd_config.d/rename_user.conf"
 rm -rf "$mnt/var/lib/userconf-pi"
 
-say "hostname tetron (first boot renames it tetron-XXXX, see rpi-bootfs-setup)"
-echo tetron > "$mnt/etc/hostname"
-sed -i 's/\braspberrypi\b/tetron/g' "$mnt/etc/hosts"
-grep -q '127.0.1.1' "$mnt/etc/hosts" || echo '127.0.1.1	tetron' >> "$mnt/etc/hosts"
+say "hostname tetronos (first boot renames it tetronos-XXXX, see rpi-bootfs-setup)"
+echo tetronos > "$mnt/etc/hostname"
+sed -i 's/\braspberrypi\b/tetronos/g' "$mnt/etc/hosts"
+grep -q '127.0.1.1' "$mnt/etc/hosts" || echo '127.0.1.1	tetronos' >> "$mnt/etc/hosts"
 
 say "defaults: keyboard us, time zone UTC, locale en_US.UTF-8 (Raspberry Pi OS: gb, Europe/London, en_GB)"
 sed -i -e 's/^XKBLAYOUT=.*/XKBLAYOUT="us"/' -e 's/^XKBVARIANT=.*/XKBVARIANT=""/' "$mnt/etc/default/keyboard"
@@ -170,7 +170,7 @@ cat > "$mnt/boot/firmware/tetron-setup.txt" <<'SETUP'
 #user=alice
 #password=
 
-# Name of this Pi on the network and in tetron (default tetron-XXXX)
+# Name of this Pi on the network and in tetron (default tetronos-XXXX)
 #hostname=kitchen-pi
 
 # Keyboard layout [variant] (default us), time zone (default UTC), language (default en_US.UTF-8)

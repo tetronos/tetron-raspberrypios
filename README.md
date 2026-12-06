@@ -28,20 +28,20 @@ Full steps: [docs/HOWTO_TetronOS_raspberrypi_flash_wifi_join_tetron_network.md](
 1. Write `tetronos-rpi-server-YYYYMMDD-HHMM-REV-arm64.img.xz` to a microSD card (16 GB or more) with `xzcat IMAGE.img.xz | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress` (check `/dev/sdX` with `lsblk` first), or Raspberry Pi Imager ("Use custom", no OS customisation).
 2. Without a screen: fill in `tetron-setup.txt` on the card's boot partition (user and password, hostname, keyboard, time zone, locale, Wi-Fi, tetron invite, ssh keys). Applied on the first boot, then deleted; the result is in `tetron-setup-report.txt` there.
 3. With a screen and keyboard: just boot; when no user was set, a setup screen on tty3 (the screen shows it; Ctrl+Alt+F1 is a plain login for rescue) asks for the same and joins.
-4. Boot. Defaults: keyboard `us`, time zone `UTC`, locale `en_US.UTF-8`, hostname `tetron-XXXX`, ssh on, user `tetronos` / `tetronos` (new password at first login) when none was set.
+4. Boot. Defaults: keyboard `us`, time zone `UTC`, locale `en_US.UTF-8`, hostname `tetronos-XXXX`, ssh on, user `tetronos` / `tetronos` (new password at first login) when none was set.
 5. On another node: `tetron status` shows the Pi; `ssh -t USER@ADDRESS tetron-wm`.
 
 ## Default logins
 
-The user, password and host name each TetronOS flavor starts with. Change a default password on any machine others can reach.
+Every TetronOS flavor starts with the same login: user `tetronos`, password `tetronos`. Change it on any machine others can reach.
 
 | Flavor | User | Password | Host name | Note |
 |---|---|---|---|---|
-| TetronOS live ISO (Debian: Server and Desktop) | `tetronos` | `live` | `tetronos` | ssh takes passwords only after the live password is changed |
+| TetronOS live ISO (Debian: Server and Desktop) | `tetronos` | `tetronos` | `tetronos` | ssh takes passwords only after the default password is changed |
 | TetronOS installed (Debian) | the user you make in the installer | the one you set | `tetronos-XXXX` (four random hex digits), or the one you set | no default user or password |
-| TetronOS NixOS live ISO | `tetronos` | `tetronos` | `tetron-nixos` | ssh with the password is on |
+| TetronOS NixOS live ISO | `tetronos` | `tetronos` | `tetronos` | ssh takes passwords only after the default password is changed |
 | TetronOS NixOS installed | `user.name` in install.json | `user.hashedPassword` in install.json | `hostname` in install.json | no default user or password |
-| TetronOS for Raspberry Pi | `tetronos`, unless `tetron-setup.txt` or the setup screen set another | `tetronos`, a new one is required at the first login | `tetron-XXXX`, from the serial number | ssh is on |
+| TetronOS for Raspberry Pi | `tetronos`, unless `tetron-setup.txt` or the setup screen set another | `tetronos`, a new one is required at the first login | `tetronos-XXXX`, from the serial number | ssh is on (the only way in without a screen) |
 
 ## Build the image
 

@@ -46,7 +46,7 @@ default_hostname() {
 	[ -r /proc/device-tree/serial-number ] && s=$(tr -d '\0' < /proc/device-tree/serial-number)
 	[ -n "$s" ] || s=$(cat /etc/machine-id 2>/dev/null)
 	[ -n "$s" ] || s=$(od -An -N2 -tx1 /dev/urandom)
-	echo "tetron-$(printf %s "$s" | tr -dc '0-9a-fA-F' | tail -c 4 | tr 'A-F' 'a-f')"
+	echo "tetronos-$(printf %s "$s" | tr -dc '0-9a-fA-F' | tail -c 4 | tr 'A-F' 'a-f')"
 }
 set_hostname() {
 	n=$(clean_hostname "$1")

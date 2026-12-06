@@ -197,7 +197,7 @@ check "no pi user" '! getent passwd pi'
 if [ -n "$host" ]; then
 	check "hostname from the setup file" "test \"\$(hostname)\" = $host && grep -q \"^127.0.1.1.*$host\" /etc/hosts"
 else
-	check "unique hostname tetron-XXXX" 'hostname | grep -qE "^tetron-[0-9a-f]{4}\$" && grep -q "^127.0.1.1.*$(hostname)" /etc/hosts'
+	check "unique hostname tetronos-XXXX" 'hostname | grep -qE "^tetronos-[0-9a-f]{4}\$" && grep -q "^127.0.1.1.*$(hostname)" /etc/hosts'
 fi
 check "ssh key from the boot partition for $u" "grep -q ssh-ed25519 /home/$u/.ssh/authorized_keys && ! test -e /boot/firmware/tetron-ssh-key.pub"
 check "network-config applied (netplan, NetworkManager)" 'ls /etc/netplan/*.yaml && grep -q "e\*" /etc/netplan/*.yaml'
