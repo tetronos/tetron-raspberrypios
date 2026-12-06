@@ -13,8 +13,8 @@
 # second .txt (Windows hides extensions) is read too. What happened, without secrets, goes to
 # tetron-setup-report.txt on the boot partition and to the journal.
 #
-# A user set here marks setup done; otherwise the setup screen waits on tty1 (rpi-setup-screen).
-# On the very first boot a Pi without a hostname setting is named tetron-XXXX from its serial.
+# A user set here marks setup done; otherwise the setup screen waits on tty3 (rpi-setup-screen).
+# On the very first boot a Pi without a hostname setting is named tetronos-XXXX from its serial (an installed TetronOS PC is tetronos-XXXX too).
 set -u
 . /usr/lib/tetronos/rpi-setup-lib.sh
 boot=/boot/firmware

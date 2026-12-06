@@ -124,7 +124,8 @@ chr systemctl enable tetron.service tetronos-firstboot.service tetronos-rpi-boot
 	tetronos-rpi-setup-screen.service tetronos-rpi-report.service ssh.service
 # The user is set below, so Raspberry Pi OS's first-boot user dialog is not needed.
 chr systemctl disable userconfig.service
-chr systemctl is-enabled vtium@tty1.service >/dev/null || die "vtium@tty1 not enabled by tetronos-console"
+chr systemctl is-enabled vtium@tty3.service >/dev/null || die "vtium@tty3 not enabled by tetronos-console"
+chr systemctl is-enabled getty@tty1.service tetron-console-switch-to-tty3.service >/dev/null || die "tetronos-console did not set up the rescue login (tty1) and the switch to tty3"
 
 say "user tetronos (password tetronos, to be changed at the first login)"
 # The name of the x86 live system's user. Not "tetron": the tetron package owns a system group of
@@ -139,15 +140,15 @@ chr usermod -s /bin/bash tetronos
 echo 'tetronos:tetronos' | chr chpasswd
 chr chage -d 0 tetronos
 chr passwd -l root >/dev/null
-# What Raspberry Pi OS's cancel-rename does once a user is set, minus its getty@tty1 (VTium owns
-# tty1): drop the ssh banner that says no user is set up yet, and userconf-pi's state.
+# What Raspberry Pi OS's cancel-rename does once a user is set, minus its getty@tty1 (tetronos-console
+# enables that, the rescue login): drop the ssh banner that says no user is set up yet, and userconf-pi's state.
 rm -f "$mnt/etc/ssh/sshd_config.d/rename_user.conf"
 rm -rf "$mnt/var/lib/userconf-pi"
 
-say "hostname tetron (first boot renames it tetron-XXXX, see rpi-bootfs-setup)"
-echo tetron > "$mnt/etc/hostname"
-sed -i 's/\braspberrypi\b/tetron/g' "$mnt/etc/hosts"
-grep -q '127.0.1.1' "$mnt/etc/hosts" || echo '127.0.1.1	tetron' >> "$mnt/etc/hosts"
+say "hostname tetronos (first boot renames it tetronos-XXXX, see rpi-bootfs-setup)"
+echo tetronos > "$mnt/etc/hostname"
+sed -i 's/\braspberrypi\b/tetronos/g' "$mnt/etc/hosts"
+grep -q '127.0.1.1' "$mnt/etc/hosts" || echo '127.0.1.1	tetronos' >> "$mnt/etc/hosts"
 
 say "defaults: keyboard us, time zone UTC, locale en_US.UTF-8 (Raspberry Pi OS: gb, Europe/London, en_GB)"
 sed -i -e 's/^XKBLAYOUT=.*/XKBLAYOUT="us"/' -e 's/^XKBVARIANT=.*/XKBVARIANT=""/' "$mnt/etc/default/keyboard"
@@ -161,15 +162,15 @@ say "boot partition: tetron-setup.txt template, network-config, TETRONOS-README.
 cat > "$mnt/boot/firmware/tetron-setup.txt" <<'SETUP'
 # TetronOS first boot settings. Remove the "#" in front of a setting and fill it in.
 # Read on the first boot, then this file is deleted (passwords do not stay on the card).
-# Everything is optional: with no user here, a setup screen asks on the first screen
-# (tty1); without a screen, log in over ssh as tetronos, password tetronos.
+# Everything is optional: with no user here, a setup screen asks on the screen
+# (tty3, the tetron console); without a screen, log in over ssh as tetronos, password tetronos.
 # What happened is written to tetron-setup-report.txt on this partition.
 
 # Your user (gets sudo, runs tetron). Password, or password-hash= from: openssl passwd -6
 #user=alice
 #password=
 
-# Name of this Pi on the network and in tetron (default tetron-XXXX)
+# Name of this Pi on the network and in tetron (default tetronos-XXXX)
 #hostname=kitchen-pi
 
 # Keyboard layout [variant] (default us), time zone (default UTC), language (default en_US.UTF-8)

@@ -93,6 +93,19 @@ xzcat tetronos-rpi-server-*.img.xz | sudo dd of=/dev/sdX bs=4M conv=fsync status
   <p>Raspberry Pi Imager works too: "Use custom", then answer No to OS customisation (TetronOS has its own settings file, below).</p>
 </div></section>
 
+<section id="logins"><div class="wrap">
+  <h2>Default logins, every flavor.</h2>
+  <p class="lede">Every TetronOS flavor starts with the same login: user <code>tetronos</code>, password <code>tetronos</code>. Change it on any machine others can reach.</p>
+  <table>
+    <tr><th>Flavor</th><th>User</th><th>Password</th><th>Host name</th><th>Note</th></tr>
+    <tr><td>TetronOS live ISO (Debian: Server and Desktop)</td><td><code>tetronos</code></td><td><code>tetronos</code></td><td><code>tetronos</code></td><td>ssh takes passwords only after the default password is changed</td></tr>
+    <tr><td>TetronOS installed (Debian)</td><td>the user you make in the installer</td><td>the one you set</td><td><code>tetronos-XXXX</code> (four random hex digits), or the one you set</td><td>no default user or password</td></tr>
+    <tr><td>TetronOS NixOS live ISO</td><td><code>tetronos</code></td><td><code>tetronos</code></td><td><code>tetronos</code></td><td>ssh takes passwords only after the default password is changed</td></tr>
+    <tr><td>TetronOS NixOS installed</td><td><code>user.name</code> in install.json</td><td><code>user.hashedPassword</code> in install.json</td><td><code>hostname</code> in install.json</td><td>no default user or password</td></tr>
+    <tr><td>TetronOS for Raspberry Pi</td><td><code>tetronos</code>, unless <code>tetron-setup.txt</code> or the setup screen set another</td><td><code>tetronos</code>, a new one is required at the first login</td><td><code>tetronos-XXXX</code>, from the serial number</td><td>ssh is on (the only way in without a screen)</td></tr>
+  </table>
+</div></section>
+
 <section id="setup"><div class="wrap">
   <h2>Two ways to set it up, on the <em>same image</em>.</h2>
   <h3>Without a screen: <code>tetron-setup.txt</code></h3>
@@ -109,7 +122,7 @@ ssh-key=ssh-ed25519 AAAA... alice@laptop</pre>
   <table>
     <tr><th>Setting</th><th>What it does</th><th>Without it</th></tr>
     <tr><td><code>user</code>, <code>password</code></td><td>Your user: sudo, and the tetron operator. <code>password-hash=</code> (from <code>openssl passwd -6</code>) keeps the plain password off the card.</td><td><code>tetronos</code> / <code>tetronos</code>, a new password at the first login</td></tr>
-    <tr><td><code>hostname</code></td><td>The Pi's name on the LAN and in <code>tetron status</code></td><td><code>tetron-XXXX</code>, from the serial number</td></tr>
+    <tr><td><code>hostname</code></td><td>The Pi's name on the LAN and in <code>tetron status</code></td><td><code>tetronos-XXXX</code>, from the serial number</td></tr>
     <tr><td><code>keyboard</code>, <code>timezone</code>, <code>locale</code></td><td>Such as <code>de</code>, <code>Europe/Berlin</code>, <code>de_DE.UTF-8</code></td><td><code>us</code>, <code>UTC</code>, <code>en_US.UTF-8</code></td></tr>
     <tr><td><code>wifi-country</code>, <code>wifi-ssid</code>, <code>wifi-password</code></td><td>WPA2/WPA3 personal Wi-Fi. The country is required for Wi-Fi; <code>wifi-hidden=yes</code> for a hidden network.</td><td>Ethernet</td></tr>
     <tr><td><code>invite</code></td><td>A key from <code>tetron invite NETWORK create</code>; the Pi joins that network</td><td>Join later with <code>tetron join -</code></td></tr>
@@ -117,7 +130,7 @@ ssh-key=ssh-ed25519 AAAA... alice@laptop</pre>
   </table>
   <p>On the first boot the file is applied and deleted, so no password stays on the card. What happened is written to <code>tetron-setup-report.txt</code> on the same partition, without secrets: if the Pi does not show up, put the card back in your computer and read it. One-setting files work too, for scripts: <code>tetron-user.txt</code> (<code>NAME:PASSWORD</code>), <code>tetron-hostname.txt</code>, <code>tetron-invite.txt</code>, <code>tetron-ssh-key.pub</code> and others; they win over the same line in <code>tetron-setup.txt</code>.</p>
   <h3>With a screen and keyboard: the setup screen</h3>
-  <p>Leave <code>tetron-setup.txt</code> as it is and boot. A setup screen on the first console asks for the keyboard layout, language, your user and password, the name, the time zone, a Wi-Fi network from a scan, and the tetron invite. It joins, shows the Pi's tetron address, then the login. Arrow keys, Tab and Enter; the mouse is optional.</p>
+  <p>Leave <code>tetron-setup.txt</code> as it is and boot. A setup screen on the tetron console (Ctrl+Alt+F3, shown at boot) asks for the keyboard layout, language, your user and password, the name, the time zone, a Wi-Fi network from a scan, and the tetron invite. It joins, shows the Pi's tetron address, then the login. Arrow keys, Tab and Enter; the mouse is optional.</p>
   <figure class="shot"><img src="images/setup-screen.png" alt="The last step of the TetronOS setup screen: the user, the Pi's name, its local and tetron addresses, and how to ssh to it" width="1280" height="800"></figure>
 </div></section>
 

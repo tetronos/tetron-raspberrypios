@@ -1,5 +1,5 @@
 # TetronOS Raspberry Pi setup: the settings both the boot partition files (rpi-bootfs-setup) and
-# the setup screen on tty1 (rpi-setup-screen) apply. POSIX sh, sourced; run as root.
+# the setup screen on tty3 (rpi-setup-screen) apply. POSIX sh, sourced; run as root.
 # Each set_* returns non-zero and says why when a value is not usable, and changes nothing then.
 # say() prints one line; callers may redefine it (the boot setup also writes a report).
 # Secrets (passwords, invite, Wi-Fi password) are never printed.
@@ -46,7 +46,7 @@ default_hostname() {
 	[ -r /proc/device-tree/serial-number ] && s=$(tr -d '\0' < /proc/device-tree/serial-number)
 	[ -n "$s" ] || s=$(cat /etc/machine-id 2>/dev/null)
 	[ -n "$s" ] || s=$(od -An -N2 -tx1 /dev/urandom)
-	echo "tetron-$(printf %s "$s" | tr -dc '0-9a-fA-F' | tail -c 4 | tr 'A-F' 'a-f')"
+	echo "tetronos-$(printf %s "$s" | tr -dc '0-9a-fA-F' | tail -c 4 | tr 'A-F' 'a-f')"
 }
 set_hostname() {
 	n=$(clean_hostname "$1")

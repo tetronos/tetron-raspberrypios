@@ -1,11 +1,12 @@
 [Unit]
-Description=TetronOS setup screen on tty1, until setup is done
+Description=TetronOS setup screen on tty3, until setup is done
 ConditionPathExists=!/var/lib/tetronos/setup.done
-After=tetronos-rpi-bootfs-setup.service systemd-user-sessions.service NetworkManager.service tetron.service
+After=tetronos-rpi-bootfs-setup.service tetron-console-switch-to-tty3.service systemd-user-sessions.service NetworkManager.service tetron.service
 
 [Service]
 # Not oneshot: the boot does not wait for someone at the screen. On a Pi with no screen it
-# waits on tty1 until one is connected; ssh works meanwhile.
+# waits on tty3 until one is connected; ssh works meanwhile. tetronos-console's
+# tetron-console-switch-to-tty3.service shows tty3 at boot; tty1 is the rescue login.
 Type=simple
 ExecStartPre=-/usr/bin/dmesg -n 3
 ExecStart=/usr/libexec/tetronos/rpi-setup-screen
@@ -13,7 +14,7 @@ Environment=TERM=linux
 StandardInput=tty
 StandardOutput=tty
 StandardError=journal
-TTYPath=/dev/tty1
+TTYPath=/dev/tty3
 TTYReset=yes
 TTYVHangup=yes
 Restart=on-failure

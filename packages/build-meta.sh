@@ -3,7 +3,7 @@
 # Every file root-owned (dpkg-deb --root-owner-group). Usage: packages/build-meta.sh [VERSION]
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
-ver=${1:-0.15.0-6}
+ver=${1:-0.15.0-7}
 src=$root/packages/tetronos-rpi-server
 out=$root/cache/debs
 stage=$(mktemp -d)
