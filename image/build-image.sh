@@ -108,13 +108,16 @@ curl -fsSL -o "$mnt/etc/apt/sources.list.d/tetronos.sources" https://tetronos.gi
 grep -q 'tetronos-archive-keyring.gpg' "$mnt/etc/apt/sources.list.d/tetronos.sources" || die "unexpected tetronos.sources"
 
 say "install TetronOS Server"
+# APT::Cache-Start: apt grows its package cache with mremap, 1 MiB at a time; under qemu-user (8.2) the
+# mremap that has to move the mapping faults ("QEMU internal SIGSEGV", seen once the cache passed about 70 MB), so the
+# cache is made big enough at the start and never grows.
 mkdir -p "$mnt/tmp/tetronos-debs"
 for d in $local_debs; do cp "$d" "$mnt/tmp/tetronos-debs/"; done
 chr env DEBIAN_FRONTEND=noninteractive apt-get -q update
 # tetronos-apt-source installs the same two files apt was just given; dpkg takes them over
 # (--force-confnew for the sources file, a conffile of that package).
 chr sh -c 'cd /tmp/tetronos-debs && DEBIAN_FRONTEND=noninteractive apt-get -q -y --no-install-recommends \
-	-o Dpkg::Options::=--force-confnew install ./*.deb tetronos-apt-source tetron-catalog-data'
+	-o APT::Cache-Start=268435456 -o Dpkg::Options::=--force-confnew install ./*.deb tetronos-apt-source tetron-catalog-data'
 rm -rf "$mnt/tmp/tetronos-debs"
 chr dpkg -s tetronos-apt-source >/dev/null || die "tetronos-apt-source not installed"
 
