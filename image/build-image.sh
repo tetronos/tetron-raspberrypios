@@ -178,7 +178,7 @@ cat > "$mnt/boot/firmware/tetron-setup.txt" <<'SETUP'
 
 # Keyboard layout [variant] (default us), time zone (default UTC), language (default en_US.UTF-8)
 #keyboard=us
-#timezone=America/New_York
+#timezone=America/Los_Angeles
 #locale=en_US.UTF-8
 
 # Wi-Fi (Ethernet needs nothing). Country: two letters, needed for Wi-Fi to work.
